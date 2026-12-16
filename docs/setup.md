@@ -132,6 +132,7 @@ In **Settings > Secrets and variables > Actions**, set these.
 | `AZURE_TENANT_ID` | variable | Azure only |
 | `AZURE_SUBSCRIPTION_ID` | variable | Azure only |
 | `REGISTRY_PULL_TOKEN` | secret | Only while the registry image is private. See the TODO below. |
+| `ALLOW_DESTROY` | variable | Optional. Set to `true` only when a release must delete or replace resources. Without it, the main apply stops on any delete or replace. |
 
 ## Step 4. Edit the tfvars file
 
@@ -139,7 +140,7 @@ In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfva
 
 ## Step 5. Merge
 
-Open a pull request with your changes. The workflow runs `fmt`, `validate` and `plan`, and comments the plan on the pull request. Review it, then merge to `main`. The workflow applies the change.
+Open a pull request with your changes. The workflow runs `fmt`, `validate` and `plan`, and comments the plan on the pull request. Review it, then merge to `main`. On `main`, the workflow plans again, stops if the plan deletes or replaces anything (unless `ALLOW_DESTROY=true`), and then applies that saved plan.
 
 ## Updates
 
