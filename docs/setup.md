@@ -12,6 +12,8 @@ Rough cost (estimate, not measured): low tens of US dollars per month for a smal
 
 Click **Use this template**, then create your repository. Copy only this repository. Do not fork it, so your copy stays private to you.
 
+Keep only your cloud's folder. Delete the other two folders under `clouds/`. For example, a GCP customer keeps `clouds/gcp/` and deletes `clouds/aws/` and `clouds/azure/`.
+
 ## Step 2. Create OIDC trust in your cloud
 
 GitHub Actions logs in to your cloud with a short-lived OIDC token. No cloud keys are stored in GitHub. Run the command block for your cloud. Replace the uppercase placeholders.
@@ -83,7 +85,7 @@ Note the client ID (`APP_ID`), tenant ID and subscription ID.
 
 ### Remote state bucket
 
-Create one bucket for Terraform state in your cloud. Turn on versioning. Then add `backend.tf` to the repository root, with the block for your cloud:
+Create one bucket for Terraform state in your cloud. Turn on versioning. Then add `backend.tf` to your cloud's folder (`clouds/<cloud>/`), with the block for your cloud:
 
 ```hcl
 terraform {
@@ -130,18 +132,19 @@ In **Settings > Secrets and variables > Actions**, set these.
 | `AZURE_TENANT_ID` | variable | Azure only |
 | `AZURE_SUBSCRIPTION_ID` | variable | Azure only |
 | `REGISTRY_PULL_TOKEN` | secret | Only while the registry image is private. See the TODO below. |
+| `ALLOW_DESTROY` | variable | Optional. Set to `true` only when a release must delete or replace resources. Without it, the main apply stops on any delete or replace. |
 
 ## Step 4. Edit the tfvars file
 
-Rename `deploy.auto.tfvars.example` to `deploy.auto.tfvars`. Set `cloud`, `region`, `domain`, `registry_version`, `auth_service_url` and `cors_origin`. This is the only file you edit.
+In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfvars`. Set `region`, `domain`, `registry_version`, `auth_service_url` and `cors_origin`. This is the only file you edit. The folder must match the `CLOUD` repository variable.
 
 ## Step 5. Merge
 
-Open a pull request with your changes. The workflow runs `fmt`, `validate` and `plan`, and comments the plan on the pull request. Review it, then merge to `main`. The workflow applies the change.
+Open a pull request with your changes. The workflow runs `fmt`, `validate` and `plan`, and comments the plan on the pull request. Review it, then merge to `main`. On `main`, the workflow plans again, stops if the plan deletes or replaces anything (unless `ALLOW_DESTROY=true`), and then applies that saved plan.
 
 ## Updates
 
-Renovate opens a pull request when FidesLayer publishes a new release. It changes the module `ref` in `main.tf` and `registry_version` in tfvars together. It never merges by itself. Read the release notes linked in the pull request, check the plan comment, then merge.
+Renovate opens a pull request when FidesLayer publishes a new release. It changes the module `ref` in `clouds/<cloud>/main.tf` and `registry_version` in that folder's tfvars together. It never merges by itself. Read the release notes linked in the pull request, check the plan comment, then merge.
 
 ## Rollback
 

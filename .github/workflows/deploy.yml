@@ -15,8 +15,6 @@ concurrency:
 env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "0"
-  # Optional until the registry image is public. Create the REGISTRY_PULL_TOKEN secret.
-  TF_VAR_registry_pull_token: ${{ secrets.REGISTRY_PULL_TOKEN }}
 
 jobs:
   terraform:
@@ -25,14 +23,30 @@ jobs:
       contents: read
       id-token: write       # OIDC token for cloud login. No long-lived keys are stored.
       pull-requests: write  # Comments the plan on pull requests.
+    defaults:
+      run:
+        # One root per cloud. vars.CLOUD selects the folder.
+        working-directory: clouds/${{ vars.CLOUD }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: hashicorp/setup-terraform@v3
 
-      - name: Format and validate
+      # An unset secret must stay unset, so the variable default (null) applies.
+      - name: Optional registry pull token
+        env:
+          PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
         run: |
-          terraform fmt -check -recursive
+          if [ -n "$PULL_TOKEN" ]; then
+            echo "TF_VAR_registry_pull_token=$PULL_TOKEN" >> "$GITHUB_ENV"
+          fi
+
+      - name: Format check
+        working-directory: .
+        run: terraform fmt -check -recursive
+
+      - name: Init and validate
+        run: |
           terraform init -backend=false -input=false
           terraform validate
 
@@ -61,11 +75,11 @@ jobs:
       - name: Init (remote state)
         run: terraform init -input=false
 
-      - name: Plan (pull request)
-        if: github.event_name == 'pull_request'
+      # Same plan file is used for PR review and for the main apply.
+      - name: Plan
         run: |
           terraform plan -input=false -no-color -out=tfplan
-          terraform show -no-color tfplan > plan.txt
+          terraform show -no-color tfplan > "$GITHUB_WORKSPACE/plan.txt"
 
       - name: Comment plan on pull request
         if: github.event_name == 'pull_request' && always()
@@ -73,8 +87,9 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            if (!fs.existsSync('plan.txt')) return;
-            const plan = fs.readFileSync('plan.txt', 'utf8').slice(-60000);
+            const path = `${process.env.GITHUB_WORKSPACE}/plan.txt`;
+            if (!fs.existsSync(path)) return;
+            const plan = fs.readFileSync(path, 'utf8').slice(-60000);
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -82,6 +97,20 @@ jobs:
               body: '## Terraform plan\n\n<details><summary>Show plan</summary>\n\n```\n' + plan + '\n```\n\n</details>',
             });
 
-      - name: Apply (main)
+      # Destroy gate: any delete or replace fails the job unless ALLOW_DESTROY=true.
+      - name: Destroy gate (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: terraform apply -input=false -auto-approve
+        env:
+          ALLOW_DESTROY: ${{ vars.ALLOW_DESTROY }}
+        run: |
+          terraform show -json tfplan > plan.json
+          count=$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' plan.json)
+          echo "Resources to delete or replace: $count"
+          if [ "$count" -gt 0 ] && [ "$ALLOW_DESTROY" != "true" ]; then
+            echo "Plan deletes or replaces resources. Set repository variable ALLOW_DESTROY=true to allow."
+            exit 1
+          fi
+
+      - name: Apply saved plan (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: terraform apply -input=false tfplan

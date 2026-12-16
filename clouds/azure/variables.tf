@@ -1,16 +1,6 @@
-variable "cloud" {
-  type        = string
-  description = "Target cloud: gcp, aws or azure."
-
-  validation {
-    condition     = contains(["gcp", "aws", "azure"], var.cloud)
-    error_message = "cloud must be gcp, aws or azure."
-  }
-}
-
 variable "region" {
   type        = string
-  description = "Cloud region, for example europe-west1, eu-central-1 or westeurope."
+  description = "Azure region, for example westeurope."
 }
 
 variable "domain" {
