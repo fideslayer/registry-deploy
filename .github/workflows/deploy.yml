@@ -25,14 +25,21 @@ jobs:
       contents: read
       id-token: write       # OIDC token for cloud login. No long-lived keys are stored.
       pull-requests: write  # Comments the plan on pull requests.
+    defaults:
+      run:
+        # One root per cloud. vars.CLOUD selects the folder.
+        working-directory: clouds/${{ vars.CLOUD }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: hashicorp/setup-terraform@v3
 
-      - name: Format and validate
+      - name: Format check
+        working-directory: .
+        run: terraform fmt -check -recursive
+
+      - name: Init and validate
         run: |
-          terraform fmt -check -recursive
           terraform init -backend=false -input=false
           terraform validate
 
@@ -65,7 +72,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           terraform plan -input=false -no-color -out=tfplan
-          terraform show -no-color tfplan > plan.txt
+          terraform show -no-color tfplan > "$GITHUB_WORKSPACE/plan.txt"
 
       - name: Comment plan on pull request
         if: github.event_name == 'pull_request' && always()
@@ -73,8 +80,9 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            if (!fs.existsSync('plan.txt')) return;
-            const plan = fs.readFileSync('plan.txt', 'utf8').slice(-60000);
+            const path = `${process.env.GITHUB_WORKSPACE}/plan.txt`;
+            if (!fs.existsSync(path)) return;
+            const plan = fs.readFileSync(path, 'utf8').slice(-60000);
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,

@@ -1,0 +1,17 @@
+# The only file you edit. Rename it to deploy.auto.tfvars, then fill in the values.
+# This folder must match the CLOUD repo variable (aws).
+
+# Region in AWS. Use the same value as the AWS_REGION repo variable.
+region = "eu-central-1"
+
+# Public hostname. Point a DNS record at the endpoint the module prints after apply.
+domain = "registry.example.com"
+
+# Registry release (SemVer, no v prefix). Renovate proposes new releases as pull requests.
+registry_version = "0.1.0"
+
+# FidesLayer auth-service the registry trusts.
+auth_service_url = "https://auth.example.com"
+
+# Web app origin allowed to call the registry from a browser.
+cors_origin = "https://app.example.com"
