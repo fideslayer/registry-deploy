@@ -113,9 +113,13 @@ resource "google_cloud_run_v2_service" "registry" {
         name  = "REGISTRY_TOKEN_ISSUER"
         value = var.auth_service_url
       }
-      env {
-        name  = "REGISTRY_SCOPED_TOKEN_JWKS_URL"
-        value = var.scoped_token_jwks_url
+      dynamic "env" {
+        for_each = var.scoped_token_jwks_url == "" ? [] : [1]
+
+        content {
+          name  = "REGISTRY_SCOPED_TOKEN_JWKS_URL"
+          value = var.scoped_token_jwks_url
+        }
       }
       env {
         name  = "RUST_LOG"
@@ -151,6 +155,7 @@ resource "google_cloud_run_v2_service" "registry" {
     google_secret_manager_secret_iam_member.auth_service_api_key_accessor,
     google_artifact_registry_repository_iam_member.runtime_reader,
     google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_version.auth_service_api_key,
     google_sql_user.registry,
   ]
 }

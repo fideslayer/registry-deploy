@@ -73,4 +73,4 @@ Set `auth_service_api_key` with `TF_VAR_auth_service_api_key` or a secret store.
 
 ## Tests
 
-`tests/gcp.tftest.hcl` plans the module against mock providers. It needs Terraform 1.7 or later. Run it with `terraform test` from `modules/gcp`.
+The module needs Terraform 1.6 or later. `tests/gcp.tftest.hcl` plans the module against mock providers and needs Terraform 1.7 or later. Run it with `terraform test` from `modules/gcp`.
