@@ -1,0 +1,178 @@
+# Cloud Run cannot pull from ghcr.io directly. Artifact Registry proxies it.
+resource "google_artifact_registry_repository" "ghcr_proxy" {
+  location      = var.region
+  repository_id = "ghcr-fideslayer"
+  format        = "DOCKER"
+  mode          = "REMOTE_REPOSITORY"
+
+  remote_repository_config {
+    description = "Pull-through cache of ghcr.io"
+
+    docker_repository {
+      custom_repository {
+        uri = "https://ghcr.io"
+      }
+    }
+
+    dynamic "upstream_credentials" {
+      for_each = var.registry_pull_token == null ? [] : [1]
+
+      content {
+        username_password_credentials {
+          username                = var.registry_pull_username
+          password_secret_version = google_secret_manager_secret_version.registry_pull_token[0].name
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.registry_pull_token == null || var.registry_pull_username != null
+      error_message = "registry_pull_username is required when registry_pull_token is set."
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_secret_manager_secret_iam_member.pull_token_accessor,
+  ]
+}
+
+resource "google_artifact_registry_repository_iam_member" "runtime_reader" {
+  location   = var.region
+  repository = google_artifact_registry_repository.ghcr_proxy.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.registry.email}"
+}
+
+resource "google_cloud_run_v2_service" "registry" {
+  name     = "registry"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.registry.email
+
+    scaling {
+      min_instance_count = var.min_instances
+      max_instance_count = var.max_instances
+    }
+
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+
+      network_interfaces {
+        network    = google_compute_network.registry.name
+        subnetwork = google_compute_subnetwork.registry.name
+      }
+    }
+
+    containers {
+      image = "${var.region}-docker.pkg.dev/${google_artifact_registry_repository.ghcr_proxy.project}/${google_artifact_registry_repository.ghcr_proxy.repository_id}/fideslayer/registry:${var.registry_version}"
+
+      ports {
+        container_port = 8787
+      }
+
+      env {
+        name  = "API_BIND_ADDR"
+        value = "0.0.0.0:8787"
+      }
+      env {
+        name  = "API_BASE_URL"
+        value = "https://${var.domain}"
+      }
+      env {
+        name = "API_DATABASE_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.database_url.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name  = "AUTH_SERVICE_URL"
+        value = var.auth_service_url
+      }
+      env {
+        name = "AUTH_SERVICE_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.auth_service_api_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name  = "API_CORS_ALLOWED_ORIGINS"
+        value = var.cors_origin
+      }
+      env {
+        name  = "REGISTRY_TOKEN_ISSUER"
+        value = var.auth_service_url
+      }
+      env {
+        name  = "REGISTRY_SCOPED_TOKEN_JWKS_URL"
+        value = var.scoped_token_jwks_url
+      }
+      env {
+        name  = "RUST_LOG"
+        value = "info"
+      }
+
+      startup_probe {
+        http_get {
+          path = "/health"
+          port = 8787
+        }
+      }
+
+      liveness_probe {
+        http_get {
+          path = "/health"
+          port = 8787
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.auth_service_api_key != null
+      error_message = "auth_service_api_key is required. Pass it to the module."
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_secret_manager_secret_iam_member.database_url_accessor,
+    google_secret_manager_secret_iam_member.auth_service_api_key_accessor,
+    google_artifact_registry_repository_iam_member.runtime_reader,
+    google_secret_manager_secret_version.database_url,
+    google_sql_user.registry,
+  ]
+}
+
+# The registry authenticates callers itself with tokens. The endpoint must be reachable from browsers.
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  name     = google_cloud_run_v2_service.registry.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+# Cloud Run domain mapping issues a Google-managed TLS certificate. Needs a DNS record (see outputs).
+resource "google_cloud_run_domain_mapping" "registry" {
+  location = var.region
+  name     = var.domain
+
+  metadata {
+    namespace = google_cloud_run_v2_service.registry.project
+  }
+
+  spec {
+    route_name = google_cloud_run_v2_service.registry.name
+  }
+}
