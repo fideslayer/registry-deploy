@@ -69,6 +69,8 @@ resource "google_sql_database_instance" "registry" {
     ip_configuration {
       ipv4_enabled    = false
       private_network = google_compute_network.registry.id
+      # Plaintext connections are refused. Clients connect with TLS (sslmode=require).
+      ssl_mode = "ENCRYPTED_ONLY"
     }
   }
 

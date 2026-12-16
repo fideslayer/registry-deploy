@@ -8,11 +8,9 @@ resource "google_secret_manager_secret" "database_url" {
   depends_on = [google_project_service.apis]
 }
 
-# shortcut: sslmode=disable matches the Compose setup. Traffic stays on the private VPC.
-# Upgrade: require TLS once the registry supports a CA bundle for Cloud SQL.
 resource "google_secret_manager_secret_version" "database_url" {
   secret      = google_secret_manager_secret.database_url.id
-  secret_data = "postgresql://${google_sql_user.registry.name}:${random_password.database.result}@${google_sql_database_instance.registry.private_ip_address}:5432/${google_sql_database.registry.name}?sslmode=disable"
+  secret_data = "postgresql://${google_sql_user.registry.name}:${random_password.database.result}@${google_sql_database_instance.registry.private_ip_address}:5432/${google_sql_database.registry.name}?sslmode=require"
 }
 
 resource "google_secret_manager_secret_iam_member" "database_url_accessor" {

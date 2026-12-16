@@ -40,6 +40,28 @@ run "plan_defaults_are_protected" {
   }
 }
 
+run "database_url_never_disables_tls" {
+  command = apply
+
+  # Cloud SQL validates the network ID format, so the mock needs a real-looking value.
+  override_resource {
+    target = google_compute_network.registry
+    values = {
+      id = "projects/test-project/global/networks/registry"
+    }
+  }
+
+  assert {
+    condition     = !strcontains(google_secret_manager_secret_version.database_url.secret_data, "sslmode=disable")
+    error_message = "API_DATABASE_URL must never contain sslmode=disable."
+  }
+
+  assert {
+    condition     = google_sql_database_instance.registry.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
+    error_message = "Cloud SQL must refuse plaintext connections."
+  }
+}
+
 run "plan_without_api_key_fails" {
   command = plan
 
