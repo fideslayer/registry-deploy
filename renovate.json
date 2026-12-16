@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "dependencyDashboard": true,
+  "automerge": false,
+  "labels": ["registry-update"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "fileMatch": ["^main\\.tf$"],
+      "matchStrings": [
+        "git::https://github\\.com/fideslayer/registry-deploy\\.git//modules/[a-z]+\\?ref=(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "fideslayer/registry-deploy",
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "fileMatch": ["^deploy\\.auto\\.tfvars(\\.example)?$"],
+      "matchStrings": [
+        "registry_version\\s*=\\s*\"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "ghcr.io/fideslayer/registry",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["fideslayer/registry-deploy", "ghcr.io/fideslayer/registry"],
+      "groupName": "registry release",
+      "automerge": false,
+      "prBodyNotes": [
+        "Release notes: https://github.com/fideslayer/registry-deploy/releases"
+      ]
+    }
+  ]
+}
