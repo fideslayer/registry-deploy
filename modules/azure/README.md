@@ -10,8 +10,8 @@ References: [Container Apps custom domains and managed certificates](https://lea
 
 ## What it creates
 
-- A Container Apps environment and one registry container, image `<registry_image>:<registry_version>`. The image is public, so no pull credentials are needed.
-- External ingress with a managed certificate for `domain`. Health probes on `/health`.
+- A Container Apps environment (Consumption workload profile) and one registry container, image `<registry_image>:<registry_version>`. The image is public, so no pull credentials are needed.
+- External ingress with a managed certificate for `domain`, bound with azapi. Health probes on `/health`.
 - A PostgreSQL Flexible Server 17 with private access only.
 - A Key Vault that holds the database URL and the auth-service API key.
 - An Azure Files share mounted at `/artifacts`.
@@ -20,7 +20,7 @@ References: [Container Apps custom domains and managed certificates](https://lea
 ## Security defaults
 
 - Network: Key Vault and the artifacts storage account have public access off. Both use private endpoints and private DNS zones in the module network. Set `public_access = true` only to opt in to public access.
-- Database: `require_secure_transport = ON`. The database URL uses `sslmode=require`. A precondition stops the apply if it does not.
+- Database: `require_secure_transport = ON` on the server. The database URL uses `sslmode=require`.
 - Database: backups kept 35 days by default. A `CanNotDelete` management lock protects the server.
 - Secrets: the Key Vault uses RBAC and purge protection. The generated database password lives only in Terraform state and Key Vault.
 - Auth: GitHub OIDC only. Store no cloud keys.
@@ -28,15 +28,20 @@ References: [Container Apps custom domains and managed certificates](https://lea
 ## Known limits
 
 - The registry connects to PostgreSQL as the administrator login. A least-privilege database role needs a bootstrap step, so it is tracked as a follow-up issue in `fideslayer/registry-deploy`.
-- With `public_access = false`, the Terraform runner must reach the virtual network to write secrets. A runner outside the network fails at the secret writes. Use a runner inside the network, or opt in with `public_access = true`.
+- With `public_access = false`, the Terraform runner must reach the virtual network. That applies to every plan and refresh, not only the secret writes, because the plan reads the secrets. A runner outside the network fails at plan time. Use a runner inside the network, or opt in with `public_access = true`.
+- Destroy: the module sets the custom domain binding to `Disabled` before it deletes the certificate, because Azure refuses to delete a bound certificate. A destroy action in azapi runs only on destroy. If that action fails, unbind the hostname by hand (`az containerapp hostname delete`), then destroy again.
+
+## Deployer permissions
+
+The deployer identity needs Contributor, plus Owner or User Access Administrator. The module creates role assignments, and Contributor alone cannot create them.
 
 ## One-time steps
 
-Configure the `azurerm` provider in the calling root. This module declares no provider block.
+Configure the `azurerm` and `azapi` providers in the calling root. This module declares no provider block.
 
 Set `TF_VAR_auth_service_api_key` in the environment. Never put it in a tfvars file.
 
-The domain needs DNS before the certificate validates. The verification value appears only after the container app exists, so run in this order:
+Order matters. The verification value appears only after the container app exists, so run in this order:
 
 1. Apply the container app first. From a root that calls this module as `registry`: `tofu apply -target=module.registry.azurerm_container_app.registry`.
 2. Create these DNS records:

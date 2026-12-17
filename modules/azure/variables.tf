@@ -5,7 +5,7 @@ variable "region" {
 
 variable "domain" {
   type        = string
-  description = "Public hostname of the registry, for example registry.example.com. Create a CNAME to the ingress_fqdn output and a TXT record for the custom_domain_verification_id output before apply completes."
+  description = "Public hostname of the registry, for example registry.example.com. Order: apply the container app first, then create the CNAME to ingress_fqdn and the asuid TXT record, then apply the rest. See README."
 }
 
 variable "registry_version" {

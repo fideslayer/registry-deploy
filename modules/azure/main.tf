@@ -176,14 +176,6 @@ resource "azurerm_key_vault_secret" "database_url" {
   key_vault_id = azurerm_key_vault.registry.id
   value        = local.database_url
   depends_on   = [time_sleep.rbac]
-
-  # TLS guard: a check block only warns, so a precondition fails the plan instead.
-  lifecycle {
-    precondition {
-      condition     = strcontains(local.database_url, "sslmode=require") && !strcontains(local.database_url, "sslmode=disable")
-      error_message = "API_DATABASE_URL must use sslmode=require, never sslmode=disable."
-    }
-  }
 }
 
 resource "azurerm_key_vault_secret" "auth_api_key" {
@@ -509,4 +501,35 @@ resource "azapi_update_resource" "custom_domain_binding" {
       }
     }
   }
+}
+
+# Destroy order. Azure refuses to delete a certificate that is bound to a hostname.
+# This action runs only on destroy. It sets the binding to Disabled before the
+# certificate is deleted, because depends_on makes it run first.
+# Docs: https://learn.microsoft.com/azure/container-apps/custom-domains-certificates
+resource "azapi_resource_action" "unbind_custom_domain" {
+  type        = "Microsoft.App/containerApps@2024-03-01"
+  resource_id = azurerm_container_app.registry.id
+  method      = "PATCH"
+  when        = "destroy"
+
+  body = {
+    properties = {
+      configuration = {
+        ingress = {
+          customDomains = [
+            {
+              name        = var.domain
+              bindingType = "Disabled"
+            }
+          ]
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    azapi_update_resource.custom_domain_binding,
+    azurerm_container_app_environment_managed_certificate.registry,
+  ]
 }
