@@ -37,4 +37,9 @@ variable "auth_service_api_key" {
   type        = string
   description = "API key the registry sends to the auth-service. Set it with TF_VAR_auth_service_api_key, not in a tfvars file."
   sensitive   = true
+
+  validation {
+    condition     = length(var.auth_service_api_key) > 0
+    error_message = "Set the AUTH_SERVICE_API_KEY repository secret."
+  }
 }
