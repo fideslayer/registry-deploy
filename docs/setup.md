@@ -167,6 +167,8 @@ Run these once, after `terraform apply` on `main`. The module prints the names a
    aws secretsmanager put-secret-value --secret-id <auth_api_key_secret_name> --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
+   After steps 1 and 2, and after each rotation, force a new deployment so running tasks read the secrets: `aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment`.
+
 3. **Validate the certificate.** Add the `acm_validation_records` output as DNS CNAME records. Wait until ACM shows the certificate as issued. If the apply failed on the HTTPS listener, apply again after validation.
 
 4. **Point the domain at the load balancer.** Create a DNS ALIAS (or CNAME) for `domain` to `load_balancer_dns_name`.

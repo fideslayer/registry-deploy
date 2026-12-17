@@ -91,7 +91,10 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
      --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
-   The task does not start until steps 1 and 2 are done.
+   The task does not start until steps 1 and 2 are done. ECS reads secrets only at task start, so after steps 1 and 2 and after each rotation, force a new deployment:
+   ```sh
+   aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment
+   ```
 
 3. **Validate the certificate.** Unless you passed `acm_certificate_arn`, add the `acm_validation_records` as DNS CNAME records. The HTTPS listener needs an issued certificate. If the apply fails on the listener, validate the record and apply again.
 
