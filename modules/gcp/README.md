@@ -6,8 +6,8 @@ Resources:
 
 - Cloud Run service `registry` (port 8787, `/health` startup and liveness probes), public invoker, direct VPC egress.
 - Cloud SQL for PostgreSQL 17 on private IP. Automated backups, point-in-time recovery and deletion protection on. Database `fideslayer_registry`, user `fideslayer_api`.
-- Secret Manager secrets: the database URL, the auth-service API key and, when set, the ghcr pull token.
-- Artifact Registry remote repository that proxies `ghcr.io`. Cloud Run pulls the image through it.
+- Secret Manager secrets: the database URL and the auth-service API key.
+- Artifact Registry remote repository that proxies the public `ghcr.io/fideslayer/registry` image. Cloud Run pulls the image through it, because Cloud Run cannot pull from `ghcr.io` directly.
 - VPC network, subnet and private services peering for Cloud SQL.
 - Cloud Run domain mapping for `domain`. It issues a Google-managed TLS certificate.
 
@@ -21,7 +21,7 @@ Before the first apply:
 - Verify the domain for the project in Google Search Console or Webmaster Central. Cloud Run domain mapping refuses unverified domains.
 - Check that Cloud Run domain mapping supports `region`.
 
-Cloud Run cannot pull from `ghcr.io` directly. The module creates an Artifact Registry remote repository. Set `registry_pull_token` and `registry_pull_username` only while the image is private.
+The registry image is public, so the Artifact Registry proxy needs no credentials.
 
 ## Usage
 
@@ -51,8 +51,6 @@ Set `auth_service_api_key` with `TF_VAR_auth_service_api_key` or a secret store.
 | `auth_service_api_key` | string (sensitive) | `null` | Auth-service API key. Stored in Secret Manager. Planning fails while it is null. |
 | `cors_origin` | string | required | Web app origin allowed by CORS. Sent as `API_CORS_ALLOWED_ORIGINS`. |
 | `scoped_token_jwks_url` | string | `""` | JWKS URL for scoped tokens. Sent as `REGISTRY_SCOPED_TOKEN_JWKS_URL`. |
-| `registry_pull_token` | string (sensitive) | `null` | ghcr.io token for a private image. Stored in Secret Manager. |
-| `registry_pull_username` | string | `null` | GitHub username for `registry_pull_token`. Required when the token is set. |
 | `min_instances` | number | `1` | Minimum Cloud Run instances. `0` scales to zero. |
 | `max_instances` | number | `3` | Maximum Cloud Run instances. |
 | `database_tier` | string | `db-custom-1-3840` | Cloud SQL machine tier. |

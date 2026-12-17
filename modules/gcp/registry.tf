@@ -1,4 +1,5 @@
 # Cloud Run cannot pull from ghcr.io directly. Artifact Registry proxies it.
+# ghcr.io/fideslayer/registry is public, so the proxy needs no credentials.
 resource "google_artifact_registry_repository" "ghcr_proxy" {
   location      = var.region
   repository_id = "ghcr-fideslayer"
@@ -13,30 +14,9 @@ resource "google_artifact_registry_repository" "ghcr_proxy" {
         uri = "https://ghcr.io"
       }
     }
-
-    dynamic "upstream_credentials" {
-      for_each = var.registry_pull_token == null ? [] : [1]
-
-      content {
-        username_password_credentials {
-          username                = var.registry_pull_username
-          password_secret_version = google_secret_manager_secret_version.registry_pull_token[0].name
-        }
-      }
-    }
   }
 
-  lifecycle {
-    precondition {
-      condition     = var.registry_pull_token == null || var.registry_pull_username != null
-      error_message = "registry_pull_username is required when registry_pull_token is set."
-    }
-  }
-
-  depends_on = [
-    google_project_service.apis,
-    google_secret_manager_secret_iam_member.pull_token_accessor,
-  ]
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_artifact_registry_repository_iam_member" "runtime_reader" {

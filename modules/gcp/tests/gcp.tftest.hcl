@@ -8,8 +8,6 @@ mock_provider "google" {
   }
 }
 
-mock_provider "google-beta" {}
-
 mock_provider "random" {}
 
 variables {
@@ -71,19 +69,6 @@ run "plan_without_api_key_fails" {
 
   expect_failures = [
     google_cloud_run_v2_service.registry,
-  ]
-}
-
-run "plan_pull_token_needs_username" {
-  command = plan
-
-  variables {
-    registry_pull_token    = "test-pull-token"
-    registry_pull_username = null
-  }
-
-  expect_failures = [
-    google_artifact_registry_repository.ghcr_proxy,
   ]
 }
 

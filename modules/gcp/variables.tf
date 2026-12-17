@@ -41,19 +41,6 @@ variable "scoped_token_jwks_url" {
   default     = ""
 }
 
-variable "registry_pull_token" {
-  type        = string
-  description = "Optional token that lets Artifact Registry pull ghcr.io/fideslayer/registry while the image is private. Stored in Secret Manager. Requires registry_pull_username. Leave null for a public image."
-  sensitive   = true
-  default     = null
-}
-
-variable "registry_pull_username" {
-  type        = string
-  description = "GitHub username that goes with registry_pull_token. Required when registry_pull_token is set."
-  default     = null
-}
-
 variable "min_instances" {
   type        = number
   description = "Minimum Cloud Run instances. 1 avoids cold starts. 0 scales to zero."
