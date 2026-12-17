@@ -1,6 +1,8 @@
 name: deploy
 
 # Customer copies only. The template repository runs ci.yml instead.
+# Pull requests: job terraform plans and comments the plan. Main: plan, destroy gate, then apply the saved plan.
+# Actions: actions/checkout, opentofu/setup-opentofu, google-github-actions/auth, actions/github-script. All pinned to full commit SHAs. AWS and Azure logins call their CLIs directly.
 on:
   push:
     branches: [main]

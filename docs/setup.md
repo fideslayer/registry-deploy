@@ -139,9 +139,7 @@ In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfva
 
 ## Step 5. Merge
 
-Open a pull request with your changes. The `deploy` workflow runs `tofu init` and `tofu plan`, and comments the plan on the pull request. The `ci` workflow checks formatting and validity. Review the plan, then merge to `main`. On `main`, the workflow plans again, stops if the plan deletes or replaces anything (unless `ALLOW_DESTROY=true`), and then applies that saved plan.
-
-The workflows use only these actions: `actions/checkout`, `actions/github-script`, `opentofu/setup-opentofu` and `google-github-actions/auth`. Each is pinned to a full commit SHA. The AWS and Azure logins call the AWS and Azure CLIs directly.
+Open a pull request with your changes. Review the plan comment on the pull request, then merge to `main`.
 
 ## Updates
 

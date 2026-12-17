@@ -12,6 +12,8 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "0"
 
+# Pull requests and main. Jobs: fmt (format check), modules (validate and test each cloud), roots (validate each root against local modules).
+# Actions: actions/checkout, opentofu/setup-opentofu. Pinned to full commit SHAs.
 jobs:
   fmt:
     runs-on: ubuntu-latest
