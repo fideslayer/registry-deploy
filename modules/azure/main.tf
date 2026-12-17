@@ -164,13 +164,13 @@ resource "azurerm_key_vault_secret" "database_url" {
   key_vault_id = azurerm_key_vault.registry.id
   value        = local.database_url
   depends_on   = [azurerm_role_assignment.deployer_secrets]
-}
 
-# TLS guard: the connection string must require TLS. Fails the plan with a warning if not.
-check "database_url_requires_tls" {
-  assert {
-    condition     = strcontains(local.database_url, "sslmode=require") && !strcontains(local.database_url, "sslmode=disable")
-    error_message = "API_DATABASE_URL must use sslmode=require, never sslmode=disable."
+  # TLS guard: a check block only warns, so a precondition fails the plan instead.
+  lifecycle {
+    precondition {
+      condition     = strcontains(local.database_url, "sslmode=require") && !strcontains(local.database_url, "sslmode=disable")
+      error_message = "API_DATABASE_URL must use sslmode=require, never sslmode=disable."
+    }
   }
 }
 
@@ -200,7 +200,7 @@ resource "azurerm_storage_share" "artifacts" {
   quota              = var.artifacts_share_quota_gb
 }
 
-# Container Apps: registry container, probes, ingress, optional GHCR credentials.
+# Container Apps: registry container, probes, ingress.
 
 resource "azurerm_log_analytics_workspace" "registry" {
   name                = "${var.name_prefix}-${local.suffix}-logs"
