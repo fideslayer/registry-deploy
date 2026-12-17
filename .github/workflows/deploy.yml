@@ -36,15 +36,6 @@ jobs:
         with:
           tofu_version: 1.13.11
 
-      # An unset secret must stay unset, so the variable default (null) applies.
-      - name: Optional registry pull token
-        env:
-          PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
-        run: |
-          if [ -n "$PULL_TOKEN" ]; then
-            echo "TF_VAR_registry_pull_token=$PULL_TOKEN" >> "$GITHUB_ENV"
-          fi
-
       - name: Google Cloud login (OIDC)
         if: vars.CLOUD == 'gcp'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -62,6 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          trap 'rm -f "$RUNNER_TEMP/aws-oidc.jwt"' EXIT
           oidc=$(curl -sSfG -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             --data-urlencode "audience=sts.amazonaws.com" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')
