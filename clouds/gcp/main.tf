@@ -6,10 +6,9 @@ terraform {
 module "registry" {
   source = "git::https://github.com/fideslayer/registry-deploy.git//modules/gcp?ref=v0.1.0"
 
-  region              = var.region
-  domain              = var.domain
-  registry_version    = var.registry_version
-  auth_service_url    = var.auth_service_url
-  cors_origin         = var.cors_origin
-  registry_pull_token = var.registry_pull_token
+  region           = var.region
+  domain           = var.domain
+  registry_version = var.registry_version
+  auth_service_url = var.auth_service_url
+  cors_origin      = var.cors_origin
 }

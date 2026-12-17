@@ -27,10 +27,3 @@ variable "cors_origin" {
   type        = string
   description = "Web app origin allowed by CORS, for example https://app.example.com."
 }
-
-variable "registry_pull_token" {
-  type        = string
-  description = "Pull token for ghcr.io/fideslayer/registry. Set it with TF_VAR_registry_pull_token from a GitHub secret. Never put it in a tfvars file."
-  sensitive   = true
-  default     = null
-}

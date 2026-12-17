@@ -16,7 +16,7 @@ Keep only your cloud's folder. Delete the other two folders under `clouds/`. For
 
 ## Step 2. Create OIDC trust in your cloud
 
-GitHub Actions logs in to your cloud with a short-lived OIDC token. No cloud keys are stored in GitHub. Run the command block for your cloud. Replace the uppercase placeholders.
+GitHub Actions logs in to your cloud with a short-lived OIDC token. No cloud keys are stored in GitHub. The workflows use OpenTofu (`tofu`). Run the command block for your cloud. Replace the uppercase placeholders.
 
 Trust is limited to one repository: `OWNER/REPO` is your copy.
 
@@ -131,7 +131,6 @@ In **Settings > Secrets and variables > Actions**, set these.
 | `AZURE_CLIENT_ID` | variable | Azure only |
 | `AZURE_TENANT_ID` | variable | Azure only |
 | `AZURE_SUBSCRIPTION_ID` | variable | Azure only |
-| `REGISTRY_PULL_TOKEN` | secret | Only while the registry image is private. See the TODO below. |
 | `ALLOW_DESTROY` | variable | Optional. Set to `true` only when a release must delete or replace resources. Without it, the main apply stops on any delete or replace. |
 
 ## Step 4. Edit the tfvars file
@@ -140,7 +139,7 @@ In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfva
 
 ## Step 5. Merge
 
-Open a pull request with your changes. The workflow runs `fmt`, `validate` and `plan`, and comments the plan on the pull request. Review it, then merge to `main`. On `main`, the workflow plans again, stops if the plan deletes or replaces anything (unless `ALLOW_DESTROY=true`), and then applies that saved plan.
+Open a pull request with your changes. Review the plan comment on the pull request, then merge to `main`.
 
 ## Updates
 
@@ -149,7 +148,3 @@ Renovate opens a pull request when FidesLayer publishes a new release. It change
 ## Rollback
 
 Revert the update pull request on `main`. The workflow applies the reverted state. Check the release notes first. Some releases change data, and those notes say whether a revert is safe.
-
-## TODO (owner): registry image visibility
-
-TODO(owner): `ghcr.io/fideslayer/registry` is private on GHCR today, so customers cannot pull it. Either make the package public, or keep the `REGISTRY_PULL_TOKEN` secret path for each customer. This repository does not change GHCR visibility.

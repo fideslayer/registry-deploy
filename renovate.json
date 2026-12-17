@@ -21,10 +21,15 @@
         "registry_version\\s*=\\s*\"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
       ],
       "depNameTemplate": "ghcr.io/fideslayer/registry",
-      "datasourceTemplate": "docker"
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
     {
       "matchPackageNames": ["fideslayer/registry-deploy", "ghcr.io/fideslayer/registry"],
       "groupName": "registry release",
