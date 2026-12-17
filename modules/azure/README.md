@@ -14,7 +14,7 @@ Runs the FidesLayer registry in your Azure subscription. Inputs and outputs are 
 ## Security defaults
 
 - Network: Key Vault and the artifacts storage account have public access off. Both use private endpoints and private DNS zones in the module network. Set `public_access = true` only to opt in to public access.
-- Database: `require_secure_transport = ON`. The database URL uses `sslmode=require`. A precondition fails the plan if it does not.
+- Database: `require_secure_transport = ON`. The database URL uses `sslmode=require`. A precondition stops the apply if it does not.
 - Database: backups kept 35 days by default. A `CanNotDelete` management lock protects the server.
 - Secrets: the Key Vault uses RBAC and purge protection. The generated database password lives only in Terraform state and Key Vault.
 - Auth: GitHub OIDC only. Store no cloud keys.
@@ -32,7 +32,7 @@ Set `TF_VAR_auth_service_api_key` in the environment. Never put it in a tfvars f
 
 The domain needs DNS before the certificate validates. The verification value appears only after the container app exists, so run in this order:
 
-1. Apply the container app first: `tofu apply -target=azurerm_container_app.registry`.
+1. Apply the container app first. From a root that calls this module as `registry`: `tofu apply -target=module.registry.azurerm_container_app.registry`.
 2. Create these DNS records:
    - `CNAME <domain>` pointing to the `ingress_fqdn` output.
    - `TXT asuid.<domain>` with the value of the `custom_domain_verification_id` output. Read it with `tofu output -raw custom_domain_verification_id`.
