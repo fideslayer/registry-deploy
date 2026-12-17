@@ -28,13 +28,6 @@ variable "cors_origin" {
   description = "Web app origin allowed by CORS. Used as API_CORS_ALLOWED_ORIGINS."
 }
 
-variable "registry_pull_token" {
-  type        = string
-  description = "Optional GitHub token that can read ghcr.io/fideslayer/registry. Stored in Secrets Manager and used as ECS repository credentials. Leave null while the image is public."
-  sensitive   = true
-  default     = null
-}
-
 variable "scoped_token_jwks_url" {
   type        = string
   description = "Optional JWKS URL that verifies scoped tokens. Used as REGISTRY_SCOPED_TOKEN_JWKS_URL. Empty string when unset."

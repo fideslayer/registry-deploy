@@ -9,7 +9,6 @@ resource "aws_acm_certificate" "this" {
 }
 
 locals {
-  has_pull_token  = nonsensitive(var.registry_pull_token != null)
   certificate_arn = coalesce(var.acm_certificate_arn, one(aws_acm_certificate.this[*].arn))
 }
 

@@ -66,19 +66,3 @@ resource "aws_secretsmanager_secret" "auth_api_key" {
   description             = "AUTH_SERVICE_API_KEY. Set the value before the first task starts."
   recovery_window_in_days = 7
 }
-
-resource "aws_secretsmanager_secret" "pull" {
-  count                   = local.has_pull_token ? 1 : 0
-  name                    = "${var.name}/ghcr-pull"
-  description             = "ECS repository credentials for ghcr.io/fideslayer/registry."
-  recovery_window_in_days = 7
-}
-
-resource "aws_secretsmanager_secret_version" "pull" {
-  count     = local.has_pull_token ? 1 : 0
-  secret_id = aws_secretsmanager_secret.pull[0].id
-  secret_string = jsonencode({
-    username = "registry-deploy"
-    password = var.registry_pull_token
-  })
-}

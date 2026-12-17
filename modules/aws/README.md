@@ -20,7 +20,7 @@ Two forms of one release. Renovate updates both together.
 - **Load balancer.** Application Load Balancer. HTTPS on 443 with an ACM certificate for `domain`. HTTP on 80 redirects to HTTPS. Access logs to an S3 bucket this module creates.
 - **Database.** RDS PostgreSQL 17 in private subnets. `rds.force_ssl = 1`. Encrypted storage, 7-day backups, deletion protection. The master password is managed by RDS in Secrets Manager.
 - **Artifacts.** EFS file system mounted at `/artifacts`. Artifacts survive task restarts.
-- **Secrets.** Secrets Manager entries for `API_DATABASE_URL`, `AUTH_SERVICE_API_KEY` and, optionally, GHCR pull credentials. Each value is set by the operator, never by Terraform.
+- **Secrets.** Secrets Manager entries for `API_DATABASE_URL` and `AUTH_SERVICE_API_KEY`. Each value is set by the operator, never by Terraform.
 - **Logs.** CloudWatch log group, 30-day retention.
 
 ## Why ECS Fargate, not App Runner
@@ -43,7 +43,6 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
 | `registry_version` | yes | | SemVer without `v`. Sets the image tag. |
 | `auth_service_url` | yes | | Auth-service base URL. Sets `AUTH_SERVICE_URL` and `REGISTRY_TOKEN_ISSUER`. |
 | `cors_origin` | yes | | Web app origin. Sets `API_CORS_ALLOWED_ORIGINS`. |
-| `registry_pull_token` | no | `null` | GitHub token that reads the GHCR image. Sensitive. Needed only while the image is private. |
 | `scoped_token_jwks_url` | no | `""` | Sets `REGISTRY_SCOPED_TOKEN_JWKS_URL`. |
 | `name` | no | `fideslayer-registry` | Prefix for all resource names. |
 | `vpc_id` | no | `null` | Existing VPC. When set, also pass `public_subnet_ids` and `private_subnet_ids`. |
@@ -118,7 +117,7 @@ The role that GitHub OIDC assumes needs these actions. Scope each resource to th
 ## Compliance notes and gaps
 
 - **Database TLS verifies the server only partly.** `sslmode=require` encrypts the connection but does not verify the server certificate. `sslmode=verify-full` with the RDS CA bundle is the stronger setting. The registry image does not document loading a custom CA file, so this module keeps `require`. Confirm the image can load the RDS CA bundle before you change it. Until then, record this as a known gap for auditors.
-- **Image access.** While `ghcr.io/fideslayer/registry` is private, pass `registry_pull_token`.
+- **Image access.** The module pulls `ghcr.io/fideslayer/registry` without credentials. The image must be public on GHCR.
 - **Artifacts.** The `/artifacts` EFS mount has no access point. The image must allow writes to it as its runtime user.
 - **Single task and single database.** No Multi-AZ, no autoscaling.
 - **One NAT gateway.** It is a single point of failure in one AZ.

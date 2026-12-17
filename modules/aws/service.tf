@@ -35,7 +35,6 @@ data "aws_iam_policy_document" "execution_secrets" {
     resources = compact([
       aws_secretsmanager_secret.database_url.arn,
       aws_secretsmanager_secret.auth_api_key.arn,
-      one(aws_secretsmanager_secret.pull[*].arn),
     ])
   }
 }
@@ -62,10 +61,6 @@ locals {
     { name = "API_DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn },
     { name = "AUTH_SERVICE_API_KEY", valueFrom = aws_secretsmanager_secret.auth_api_key.arn },
   ]
-
-  pull_credentials = local.has_pull_token ? {
-    repositoryCredentials = { credentialsParameter = one(aws_secretsmanager_secret.pull[*].arn) }
-  } : {}
 }
 
 resource "aws_ecs_task_definition" "registry" {
@@ -76,7 +71,7 @@ resource "aws_ecs_task_definition" "registry" {
   memory                   = var.task_memory
   execution_role_arn       = aws_iam_role.execution.arn
 
-  container_definitions = jsonencode([merge({
+  container_definitions = jsonencode([{
     name         = "registry"
     image        = "ghcr.io/fideslayer/registry:${var.registry_version}"
     essential    = true
@@ -96,7 +91,7 @@ resource "aws_ecs_task_definition" "registry" {
         awslogs-stream-prefix = "registry"
       }
     }
-  }, local.pull_credentials)])
+  }])
 
   volume {
     name = "artifacts"
