@@ -40,6 +40,6 @@ variable "auth_service_api_key" {
 
   validation {
     condition     = length(trimspace(var.auth_service_api_key)) > 0
-    error_message = "Set the AUTH_SERVICE_API_KEY repository secret. Pull requests from forks get no secrets."
+    error_message = "Set AUTH_SERVICE_API_KEY: the repository secret in CI, or TF_VAR_auth_service_api_key locally. Fork pull requests get no secrets."
   }
 }

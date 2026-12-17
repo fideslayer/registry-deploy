@@ -136,7 +136,7 @@ In **Settings > Secrets and variables > Actions**, set these.
 
 ## Step 4. Edit the tfvars file
 
-In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfvars`. Set `region`, `domain`, `registry_version`, `auth_service_url` and `cors_origin`. GCP only: also set `project`. This is the only file you edit. The folder must match the `CLOUD` repository variable.
+In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfvars`. Set `region`, `domain`, `registry_version`, `auth_service_url` and `cors_origin`. GCP only: also set `project`. This is the only file you edit. The API key comes from the secret in Step 3, not from this file. The folder must match the `CLOUD` repository variable.
 
 ## Step 5. Merge
 
