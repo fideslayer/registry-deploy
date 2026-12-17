@@ -9,7 +9,7 @@ output "load_balancer_dns_name" {
 }
 
 output "acm_validation_records" {
-  description = "DNS records that validate the new ACM certificate. Empty when acm_certificate_arn is set."
+  description = "DNS records that validate the new ACM certificate. Null when acm_certificate_arn is set."
   value       = one(aws_acm_certificate.this[*].domain_validation_options)
 }
 
@@ -39,6 +39,6 @@ output "database_url_secret_name" {
 }
 
 output "alb_access_logs_bucket" {
-  description = "S3 bucket that receives ALB access logs. Empty when alb_access_logs_enabled is false."
+  description = "S3 bucket that receives ALB access logs. Null when alb_access_logs_enabled is false."
   value       = one(aws_s3_bucket.alb_logs[*].bucket)
 }

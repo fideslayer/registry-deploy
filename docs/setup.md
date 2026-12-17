@@ -9,8 +9,8 @@ One registry deployment in your cloud account: a container service, a managed da
 Cost: nothing here is measured yet. Each cloud bills these components. Estimate them with the provider calculator for your region and size:
 
 - **AWS** (`modules/aws`): NAT gateway (hourly and per GB processed), Application Load Balancer (hourly and capacity units), RDS PostgreSQL instance (`db_instance_class`), RDS storage and backups, Fargate vCPU and memory for the running task, EFS storage, S3 storage for ALB access logs, Secrets Manager secrets, CloudWatch Logs, data transfer out. Calculator: https://calculator.aws/
-- **GCP** (`modules/gcp`, open PR): Cloud Run, Cloud SQL for PostgreSQL, Secret Manager, Artifact Registry, VPC connector or egress. Calculator: https://cloud.google.com/products/calculator
-- **Azure** (`modules/azure`, open PR): Container Apps, PostgreSQL Flexible Server, Key Vault, Azure Files, virtual network. Calculator: https://azure.microsoft.com/pricing/calculator/
+- **GCP** (`modules/gcp`): Cloud Run, Cloud SQL for PostgreSQL, Secret Manager, Artifact Registry, VPC connector or egress. Calculator: https://cloud.google.com/products/calculator
+- **Azure** (`modules/azure`): Container Apps, PostgreSQL Flexible Server, Key Vault, Azure Files, virtual network. Calculator: https://azure.microsoft.com/pricing/calculator/
 
 ## Step 1. Use this template
 

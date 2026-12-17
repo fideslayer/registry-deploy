@@ -11,7 +11,7 @@ Two forms of one release. Renovate updates both together.
 | Module source `ref` | git tag, with `v` | `v0.1.0` |
 | `registry_version` input | SemVer, no `v` | `0.1.0` |
 
-`registry_version` is the Docker image tag: the module runs `ghcr.io/fideslayer/registry:<registry_version>`. The `v` form is used only for git refs. The `modules/gcp` input uses the same form. The `modules/azure` input builds the image tag as `v<registry_version>`, which does not match this convention. Align it before any Azure release.
+`registry_version` is the Docker image tag: the module runs `ghcr.io/fideslayer/registry:<registry_version>`. The `v` form is used only for git refs. The `modules/gcp` input uses the same form.
 
 ## What it creates
 
@@ -66,7 +66,7 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
 | `auth_api_key_secret_name` | Secret that holds `AUTH_SERVICE_API_KEY`. |
 | `database_url_secret_name` | Secret that holds `API_DATABASE_URL`. |
 | `database_endpoint` | RDS address. Reachable from registry tasks only. |
-| `alb_access_logs_bucket` | Bucket that receives ALB access logs. Empty when logs are off. |
+| `alb_access_logs_bucket` | Bucket that receives ALB access logs. Null when logs are off. |
 | `ecs_cluster_name`, `ecs_service_name` | Service identifiers for status checks. |
 
 ## After the first apply
@@ -79,7 +79,7 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
      --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
-   Run this step before the first task can start. The deployment circuit breaker can mark the first deployment failed if the key is missing. After this step, force a new deployment so tasks read the secret:
+   Set the key in the same window as the first apply. The deployment circuit breaker can mark the first deployment failed if the key is missing. If the ECS service exists, force a new deployment so tasks read the secret. If the apply stopped at the HTTPS listener, the next apply creates the service:
    ```sh
    aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment
    ```
