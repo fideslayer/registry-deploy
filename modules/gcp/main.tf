@@ -55,7 +55,9 @@ resource "google_sql_database_instance" "registry" {
   deletion_protection = true
 
   settings {
-    tier                        = var.database_tier
+    tier = var.database_tier
+    # Pin the edition. PostgreSQL 15+ defaults to ENTERPRISE_PLUS, which rejects the default tier.
+    edition                     = "ENTERPRISE"
     deletion_protection_enabled = true
     disk_autoresize             = true
 
