@@ -2,6 +2,12 @@
 
 Runs the FidesLayer registry in your Azure subscription. Inputs and outputs are documented in `variables.tf` and `outputs.tf`.
 
+## Status
+
+No Azure apply has been tested yet. Validation passes with OpenTofu, and CI checks the module. Watch the first real apply closely. Check the container app revision, the custom domain binding, and the managed certificate state after it runs.
+
+References: [Container Apps custom domains and managed certificates](https://learn.microsoft.com/azure/container-apps/custom-domains-certificates), and the azurerm docs for `azurerm_container_app_custom_domain` and `azurerm_container_app_environment_managed_certificate`.
+
 ## What it creates
 
 - A Container Apps environment and one registry container, image `<registry_image>:<registry_version>`. The image is public, so no pull credentials are needed.

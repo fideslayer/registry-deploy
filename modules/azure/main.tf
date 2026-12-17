@@ -308,6 +308,12 @@ resource "azurerm_container_app_environment" "registry" {
   log_analytics_workspace_id = azurerm_log_analytics_workspace.registry.id
   infrastructure_subnet_id   = azurerm_subnet.apps.id
   tags                       = local.tags
+
+  # The subnet is delegated, so the environment is a workload-profiles environment.
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 resource "azurerm_container_app_environment_storage" "artifacts" {
@@ -326,6 +332,7 @@ resource "azurerm_container_app" "registry" {
   resource_group_name          = azurerm_resource_group.registry.name
   container_app_environment_id = azurerm_container_app_environment.registry.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
   tags                         = local.tags
 
   identity {
@@ -477,4 +484,29 @@ resource "azurerm_container_app_environment_managed_certificate" "registry" {
   domain_control_validation    = "CNAME"
 
   depends_on = [azurerm_container_app_custom_domain.registry]
+}
+
+# Binding. Creating the managed certificate does not update the custom domain, so
+# bind the certificate to the hostname with azapi. The azurerm custom domain keeps
+# its ignore_changes, so the two resources do not fight.
+# Docs: https://learn.microsoft.com/azure/container-apps/custom-domains-certificates
+resource "azapi_update_resource" "custom_domain_binding" {
+  type        = "Microsoft.App/containerApps@2024-03-01"
+  resource_id = azurerm_container_app.registry.id
+
+  body = {
+    properties = {
+      configuration = {
+        ingress = {
+          customDomains = [
+            {
+              name          = var.domain
+              certificateId = azurerm_container_app_environment_managed_certificate.registry.id
+              bindingType   = "SniEnabled"
+            }
+          ]
+        }
+      }
+    }
+  }
 }

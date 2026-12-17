@@ -14,5 +14,9 @@ terraform {
       source  = "hashicorp/time"
       version = "~> 0.12"
     }
+    azapi = {
+      source  = "azure/azapi"
+      version = "~> 2.0"
+    }
   }
 }
