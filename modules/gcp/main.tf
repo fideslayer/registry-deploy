@@ -1,5 +1,3 @@
-data "google_project" "this" {}
-
 resource "google_project_service" "apis" {
   for_each = toset([
     "run.googleapis.com",

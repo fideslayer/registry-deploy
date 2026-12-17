@@ -1,12 +1,4 @@
-mock_provider "google" {
-  mock_data "google_project" {
-    defaults = {
-      id         = "projects/test-project"
-      project_id = "test-project"
-      number     = "123456789"
-    }
-  }
-}
+mock_provider "google" {}
 
 mock_provider "random" {}
 
@@ -21,6 +13,14 @@ variables {
 
 run "plan_defaults_are_protected" {
   command = plan
+
+  # Cloud SQL validates the network ID format, so the mock needs a real-looking value.
+  override_resource {
+    target = google_compute_network.registry
+    values = {
+      id = "projects/test-project/global/networks/registry"
+    }
+  }
 
   assert {
     condition     = google_sql_database_instance.registry.deletion_protection == true
@@ -63,6 +63,13 @@ run "database_url_never_disables_tls" {
 run "plan_without_api_key_fails" {
   command = plan
 
+  override_resource {
+    target = google_compute_network.registry
+    values = {
+      id = "projects/test-project/global/networks/registry"
+    }
+  }
+
   variables {
     auth_service_api_key = null
   }
@@ -74,6 +81,13 @@ run "plan_without_api_key_fails" {
 
 run "rejects_bad_version" {
   command = plan
+
+  override_resource {
+    target = google_compute_network.registry
+    values = {
+      id = "projects/test-project/global/networks/registry"
+    }
+  }
 
   variables {
     registry_version = "v0.1.0"
