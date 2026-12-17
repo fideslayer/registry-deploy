@@ -154,16 +154,25 @@ data "aws_iam_policy_document" "alb_logs" {
       identifiers = ["logdelivery.elasticloadbalancing.amazonaws.com"]
     }
 
-    # Older regions still deliver logs as the regional ELB account.
-    principals {
-      type        = "AWS"
-      identifiers = [data.aws_elb_service_account.current.arn]
-    }
-
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+
+  # Older regions still deliver logs as the regional ELB account. That principal
+  # cannot send aws:SourceAccount, so this statement has no condition.
+  statement {
+    sid     = "AllowAlbLogDeliveryRegionalAccount"
+    actions = ["s3:PutObject"]
+    resources = [
+      "${aws_s3_bucket.alb_logs[0].arn}/alb/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
+    ]
+
+    principals {
+      type        = "AWS"
+      identifiers = [data.aws_elb_service_account.current.arn]
     }
   }
 }

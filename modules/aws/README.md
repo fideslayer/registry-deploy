@@ -81,7 +81,7 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
      --secret-string "postgresql://fideslayer_api:${PASS}@<database_endpoint>:5432/fideslayer_registry?sslmode=require"
    ```
 
-   Run this again after any master password rotation. The URL secret does not follow rotation by itself.
+   RDS rotates the master password about every 7 days by default. The URL secret does not follow rotation, so run this step again after each rotation. Until a least-privilege app user replaces the master user here, tasks lose database access after the first rotation.
 
 2. **Set the auth-service API key.**
 
@@ -123,4 +123,4 @@ The role that GitHub OIDC assumes needs these actions. Scope each resource to th
 - **One NAT gateway.** It is a single point of failure in one AZ.
 - **Deletion protection.** `terraform destroy` fails while it is on, for the database and the load balancer. Turn it off first and take a final snapshot.
 - **Terraform state.** It does not hold the database password. It still holds the secret ARNs and the registry configuration. Keep the state bucket private.
-- **Log retention.** ALB access logs expire after 365 days. Change the lifecycle rule in `logs.tf` to match your policy.
+- **Log retention.** ALB access logs expire after 365 days. Change the lifecycle rule in `load_balancer.tf` to match your policy.

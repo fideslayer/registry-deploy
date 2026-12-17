@@ -12,6 +12,12 @@ mock_provider "aws" {
     }
   }
 
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:eu-central-1:123456789012:certificate/created"
+    }
+  }
+
   mock_resource "aws_db_instance" {
     defaults = {
       master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:rds!test", kms_key_id = "", secret_status = "active" }]
@@ -108,5 +114,18 @@ run "public_tasks_skip_nat" {
   assert {
     condition     = length(aws_nat_gateway.this) == 0
     error_message = "No NAT gateway when public_tasks is true."
+  }
+}
+
+run "default_path_creates_certificate" {
+  command = plan
+
+  variables {
+    acm_certificate_arn = null
+  }
+
+  assert {
+    condition     = length(aws_acm_certificate.this) == 1
+    error_message = "A certificate must be created when acm_certificate_arn is null."
   }
 }

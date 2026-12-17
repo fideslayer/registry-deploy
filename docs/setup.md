@@ -159,7 +159,7 @@ Run these once, after `terraform apply` on `main`. The module prints the names a
      --secret-string "postgresql://fideslayer_api:${PASS}@<database_endpoint>:5432/fideslayer_registry?sslmode=require"
    ```
 
-   Run it again after any master password rotation.
+   RDS rotates the master password about every 7 days by default. Run this step again after each rotation, or new database connections fail.
 
 2. **Set the auth-service API key.** The task does not start until steps 1 and 2 are done:
 
