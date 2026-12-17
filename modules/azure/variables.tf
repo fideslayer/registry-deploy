@@ -54,8 +54,8 @@ variable "name_prefix" {
 
 variable "public_access" {
   type        = bool
-  description = "Opt in to public network access on Key Vault and the artifacts storage account. Default false: both use private endpoints only, so the Terraform runner must reach the virtual network."
-  default     = false
+  description = "Public network access on Key Vault and the artifacts storage account. Default true, so GitHub-hosted runners with OIDC can reach them, as with the other clouds. Set false to use private endpoints only; then the runner must be inside the virtual network, for every plan and apply."
+  default     = true
 }
 
 variable "tags" {

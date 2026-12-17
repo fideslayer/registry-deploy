@@ -12,24 +12,31 @@ References: [Container Apps custom domains and managed certificates](https://lea
 
 - A Container Apps environment (Consumption workload profile) and one registry container, image `<registry_image>:<registry_version>`. The image is public, so no pull credentials are needed.
 - External ingress with a managed certificate for `domain`, bound with azapi. Health probes on `/health`.
-- A PostgreSQL Flexible Server 17 with private access only.
+- A PostgreSQL Flexible Server 17 in a delegated subnet, with no public access.
 - A Key Vault that holds the database URL and the auth-service API key.
 - An Azure Files share mounted at `/artifacts`.
 - A virtual network with a Container Apps subnet, a PostgreSQL subnet and a private endpoint subnet.
 
 ## Security defaults
 
-- Network: Key Vault and the artifacts storage account have public access off. Both use private endpoints and private DNS zones in the module network. Set `public_access = true` only to opt in to public access.
-- Database: `require_secure_transport = ON` on the server. The database URL uses `sslmode=require`.
+- Access model: GitHub-hosted runners reach Key Vault and storage over the public endpoints with OIDC and Azure RBAC. This matches how the GCP and AWS modules use their secret stores.
+- Key Vault: RBAC, purge protection, and public access on by default.
+- Storage: HTTPS only, TLS 1.2 minimum, no anonymous blob access. Container Apps mounts the Azure Files share with the account key, so the key stays enabled.
+- Database: no public access. `require_secure_transport = ON` on the server. The database URL uses `sslmode=require`.
 - Database: backups kept 35 days by default. A `CanNotDelete` management lock protects the server.
-- Secrets: the Key Vault uses RBAC and purge protection. The generated database password lives only in Terraform state and Key Vault.
+- Secrets: the generated database password lives only in Terraform state and Key Vault.
 - Auth: GitHub OIDC only. Store no cloud keys.
+
+## Private access (opt-in)
+
+Set `public_access = false` to turn off public access on Key Vault and the storage account. The module then creates private endpoints and private DNS zones in its network. With this setting, the Terraform runner must be inside the virtual network for every plan and apply, because plans read the secrets. Use a self-hosted runner in that network. GitHub-hosted runners cannot reach the private endpoints.
 
 ## Known limits
 
 - The registry connects to PostgreSQL as the administrator login. A least-privilege database role needs a bootstrap step, so it is tracked as a follow-up issue in `fideslayer/registry-deploy`.
-- With `public_access = false`, the Terraform runner must reach the virtual network. That applies to every plan and refresh, not only the secret writes, because the plan reads the secrets. A runner outside the network fails at plan time. Use a runner inside the network, or opt in with `public_access = true`.
 - Destroy: the module sets the custom domain binding to `Disabled` before it deletes the certificate, because Azure refuses to delete a bound certificate. A destroy action in azapi runs only on destroy. If that action fails, unbind the hostname by hand (`az containerapp hostname delete`), then destroy again.
+- Changing `domain`: the old binding is set to `Disabled` on the replacement, before the old certificate is deleted. Verify this on the first apply that changes the domain.
+- `CanNotDelete` lock: the management lock on the database server and the resource group blocks `tofu destroy`. Remove the lock first, with `az lock delete`, then destroy.
 
 ## Deployer permissions
 

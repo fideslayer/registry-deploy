@@ -195,6 +195,7 @@ resource "azurerm_storage_account" "artifacts" {
   account_replication_type        = "LRS"
   min_tls_version                 = "TLS1_2"
   allow_nested_items_to_be_public = false
+  https_traffic_only_enabled      = true
   public_network_access_enabled   = var.public_access
   tags                            = local.tags
 }
@@ -229,6 +230,8 @@ resource "azurerm_private_dns_zone_virtual_network_link" "vault" {
 }
 
 resource "azurerm_private_endpoint" "vault" {
+  # Private access is an opt-in (public_access = false).
+  count               = var.public_access ? 0 : 1
   name                = "${var.name_prefix}-${local.suffix}-kv-pe"
   location            = azurerm_resource_group.registry.location
   resource_group_name = azurerm_resource_group.registry.name
@@ -263,6 +266,8 @@ resource "azurerm_private_dns_zone_virtual_network_link" "file" {
 }
 
 resource "azurerm_private_endpoint" "artifacts" {
+  # Private access is an opt-in (public_access = false).
+  count               = var.public_access ? 0 : 1
   name                = "${var.name_prefix}-${local.suffix}-st-pe"
   location            = azurerm_resource_group.registry.location
   resource_group_name = azurerm_resource_group.registry.name
@@ -316,7 +321,7 @@ resource "azurerm_container_app_environment_storage" "artifacts" {
   access_key                   = azurerm_storage_account.artifacts.primary_access_key
   access_mode                  = "ReadWrite"
   # The share mounts through the private endpoint, so the endpoint must exist first.
-  depends_on = [azurerm_private_endpoint.artifacts]
+  depends_on = [azurerm_private_endpoint.artifacts, azurerm_private_dns_zone_virtual_network_link.file]
 }
 
 resource "azurerm_container_app" "registry" {
@@ -449,6 +454,8 @@ resource "azurerm_container_app" "registry" {
     azurerm_key_vault_secret.auth_api_key,
     azurerm_private_endpoint.vault,
     azurerm_private_endpoint.artifacts,
+    azurerm_private_dns_zone_virtual_network_link.vault,
+    azurerm_private_dns_zone_virtual_network_link.file,
   ]
 }
 
