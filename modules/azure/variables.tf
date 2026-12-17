@@ -11,6 +11,11 @@ variable "domain" {
 variable "registry_version" {
   type        = string
   description = "Registry release in bare SemVer form, for example 0.1.0. Used as the image tag: ghcr.io/fideslayer/registry:<registry_version>. No v prefix."
+
+  validation {
+    condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.registry_version))
+    error_message = "registry_version must be bare SemVer without a v prefix, for example 0.1.0."
+  }
 }
 
 variable "registry_image" {

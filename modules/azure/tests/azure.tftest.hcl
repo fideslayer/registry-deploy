@@ -108,6 +108,16 @@ run "plan_defaults_are_protected" {
   }
 
   assert {
+    condition     = azurerm_storage_account.artifacts.allow_nested_items_to_be_public == false
+    error_message = "Storage account must not allow anonymous blob access."
+  }
+
+  assert {
+    condition     = length(azurerm_private_endpoint.vault) == 0
+    error_message = "Private endpoints must exist only when public_access is false."
+  }
+
+  assert {
     condition     = azurerm_storage_account.artifacts.min_tls_version == "TLS1_2"
     error_message = "Storage account must require TLS 1.2 or later."
   }
@@ -128,6 +138,11 @@ run "private_access_turns_off_public_endpoints" {
   assert {
     condition     = azurerm_storage_account.artifacts.public_network_access_enabled == false
     error_message = "Storage account must have no public access when public_access is false."
+  }
+
+  assert {
+    condition     = length(azurerm_private_endpoint.vault) == 1
+    error_message = "Key Vault must have a private endpoint when public_access is false."
   }
 }
 

@@ -12,10 +12,10 @@ Runs the FidesLayer registry in your Azure subscription. The registry runs on Az
 
 - Public access is on by default for Key Vault and the artifacts storage account. GitHub-hosted runners with OIDC reach them over Azure RBAC, as the GCP and AWS modules do. Set `public_access = false` to turn it off.
 - The registry is served over HTTPS on your domain, with an Azure managed certificate.
-- Key Vault uses RBAC and purge protection.
-- Storage requires TLS 1.2 or later and blocks anonymous blob access.
+- Key Vault uses Azure RBAC and guards against accidental deletion.
+- Storage refuses old TLS versions and blocks anonymous blob access.
 - PostgreSQL has no public access. The server refuses plaintext connections, and the database URL requires TLS.
-- Backups are kept 35 days by default. A `CanNotDelete` lock protects the database server.
+- Database backups are kept for a set period. A lock protects the database server from deletion.
 
 ## Private access (opt-in)
 
@@ -56,7 +56,3 @@ Apply in two steps, because the domain verification value exists only after the 
 - The registry connects to PostgreSQL as the administrator login. A least-privilege database role needs a bootstrap step, tracked as a follow-up issue in `fideslayer/registry-deploy`.
 - Destroy and domain changes unbind the old hostname before the certificate is deleted. If that fails, unbind by hand, then run destroy again.
 - The `CanNotDelete` lock blocks `tofu destroy`. Remove it first.
-
-## Tests
-
-`tests/azure.tftest.hcl` plans and applies the module against mock providers. It needs OpenTofu or Terraform 1.7 or later. Run `tofu init -backend=false && tofu test` from `modules/azure`.
