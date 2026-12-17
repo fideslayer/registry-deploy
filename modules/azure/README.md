@@ -1,57 +1,62 @@
 # Azure module
 
-Runs the FidesLayer registry in your Azure subscription. Inputs and outputs are documented in `variables.tf` and `outputs.tf`.
+Runs the FidesLayer registry in your Azure subscription. The registry runs on Azure Container Apps, with its database on PostgreSQL. Inputs and outputs are documented in `variables.tf` and `outputs.tf`.
 
-## Status
+## Why this design
 
-No Azure apply has been tested yet. Validation passes with OpenTofu, and CI checks the module. Watch the first real apply closely. Check the container app revision, the custom domain binding, and the managed certificate state after it runs.
-
-References: [Container Apps custom domains and managed certificates](https://learn.microsoft.com/azure/container-apps/custom-domains-certificates), and the azurerm docs for `azurerm_container_app_custom_domain` and `azurerm_container_app_environment_managed_certificate`.
-
-## What it creates
-
-- A Container Apps environment (Consumption workload profile) and one registry container, image `<registry_image>:<registry_version>`. The image is public, so no pull credentials are needed.
-- External ingress with a managed certificate for `domain`, bound with azapi. Health probes on `/health`.
-- A PostgreSQL Flexible Server 17 in a delegated subnet, with no public access.
-- A Key Vault that holds the database URL and the auth-service API key.
-- An Azure Files share mounted at `/artifacts`.
-- A virtual network with a Container Apps subnet, a PostgreSQL subnet and a private endpoint subnet.
+- The registry stays in your account. Your team owns the data and the keys.
+- Secrets go to Key Vault. The registry reads them at start, so no secret sits in a config file.
+- Authentication uses GitHub OIDC. No long-lived cloud keys are stored.
 
 ## Security defaults
 
-- Access model: GitHub-hosted runners reach Key Vault and storage over the public endpoints with OIDC and Azure RBAC. This matches how the GCP and AWS modules use their secret stores.
-- Key Vault: RBAC, purge protection, and public access on by default.
-- Storage: HTTPS only, TLS 1.2 minimum, no anonymous blob access. Container Apps mounts the Azure Files share with the account key, so the key stays enabled.
-- Database: no public access. `require_secure_transport = ON` on the server. The database URL uses `sslmode=require`.
-- Database: backups kept 35 days by default. A `CanNotDelete` management lock protects the server.
-- Secrets: the generated database password lives only in Terraform state and Key Vault.
-- Auth: GitHub OIDC only. Store no cloud keys.
+- Public access is on by default for Key Vault and the artifacts storage account. GitHub-hosted runners with OIDC reach them over Azure RBAC, as the GCP and AWS modules do. Set `public_access = false` to turn it off.
+- The registry is served over HTTPS on your domain, with an Azure managed certificate.
+- Key Vault uses RBAC and purge protection.
+- Storage requires TLS 1.2 or later and blocks anonymous blob access.
+- PostgreSQL has no public access. The server refuses plaintext connections, and the database URL requires TLS.
+- Backups are kept 35 days by default. A `CanNotDelete` lock protects the database server.
 
 ## Private access (opt-in)
 
-Set `public_access = false` to turn off public access on Key Vault and the storage account. The module then creates private endpoints and private DNS zones in its network. With this setting, the Terraform runner must be inside the virtual network for every plan and apply, because plans read the secrets. Use a self-hosted runner in that network. GitHub-hosted runners cannot reach the private endpoints.
+`public_access = false` removes public access from Key Vault and the storage account. The module then uses private endpoints inside its network. With this setting, the Terraform runner must be inside that network for every plan and apply, because plans read the secrets. Use a self-hosted runner in the network. GitHub-hosted runners cannot reach the private endpoints.
+
+## Status
+
+No Azure apply has been tested yet. OpenTofu validation and the module tests pass with mock providers. Watch the first real apply closely. Check the container app revision, the custom domain binding, and the managed certificate state after it runs.
+
+## Before the first apply
+
+- Configure the `azurerm` provider in the calling root. Set the subscription and tenant through the `ARM_*` environment variables.
+- Set `TF_VAR_auth_service_api_key` in the environment. Never put it in a tfvars file.
+- The deployer needs Contributor, plus Owner or User Access Administrator, because the module creates role assignments.
+
+## Usage
+
+```hcl
+module "registry" {
+  source = "git::https://github.com/fideslayer/registry-deploy.git//modules/azure?ref=v0.1.0"
+
+  region               = "westeurope"
+  domain               = "registry.example.com"
+  registry_version     = "0.1.0"
+  auth_service_url     = "https://auth.example.com"
+  auth_service_api_key = var.auth_service_api_key
+  cors_origin          = "https://app.example.com"
+}
+```
+
+Apply in two steps, because the domain verification value exists only after the container app exists:
+
+1. Apply the container app first: `tofu apply -target=module.registry.azurerm_container_app.registry`.
+2. Create a `CNAME` for `domain` to the `ingress_fqdn` output, and a `TXT asuid.<domain>` record with the `custom_domain_verification_id` output. Then run `tofu apply`.
 
 ## Known limits
 
-- The registry connects to PostgreSQL as the administrator login. A least-privilege database role needs a bootstrap step, so it is tracked as a follow-up issue in `fideslayer/registry-deploy`.
-- Destroy: the module sets the custom domain binding to `Disabled` before it deletes the certificate, because Azure refuses to delete a bound certificate. A destroy action in azapi runs only on destroy. If that action fails, unbind the hostname by hand (`az containerapp hostname delete`), then destroy again.
-- Changing `domain`: the old binding is set to `Disabled` on the replacement, before the old certificate is deleted. Verify this on the first apply that changes the domain.
-- `CanNotDelete` lock: the management lock on the database server and the resource group blocks `tofu destroy`. Remove the lock first, with `az lock delete`, then destroy.
+- The registry connects to PostgreSQL as the administrator login. A least-privilege database role needs a bootstrap step, tracked as a follow-up issue in `fideslayer/registry-deploy`.
+- Destroy and domain changes unbind the old hostname before the certificate is deleted. If that fails, unbind by hand, then run destroy again.
+- The `CanNotDelete` lock blocks `tofu destroy`. Remove it first.
 
-## Deployer permissions
+## Tests
 
-The deployer identity needs Contributor, plus Owner or User Access Administrator. The module creates role assignments, and Contributor alone cannot create them.
-
-## One-time steps
-
-Configure the `azurerm` and `azapi` providers in the calling root. This module declares no provider block.
-
-Set `TF_VAR_auth_service_api_key` in the environment. Never put it in a tfvars file.
-
-Order matters. The verification value appears only after the container app exists, so run in this order:
-
-1. Apply the container app first. From a root that calls this module as `registry`: `tofu apply -target=module.registry.azurerm_container_app.registry`.
-2. Create these DNS records:
-   - `CNAME <domain>` pointing to the `ingress_fqdn` output.
-   - `TXT asuid.<domain>` with the value of the `custom_domain_verification_id` output. Read it with `tofu output -raw custom_domain_verification_id`.
-3. Apply the rest of the module: `tofu apply`.
+`tests/azure.tftest.hcl` plans and applies the module against mock providers. It needs OpenTofu or Terraform 1.7 or later. Run `tofu init -backend=false && tofu test` from `modules/azure`.

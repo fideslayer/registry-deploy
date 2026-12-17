@@ -2,6 +2,11 @@ terraform {
   required_version = ">= 1.6.0"
 }
 
+# Subscription, tenant and client come from ARM_* variables set by deploy.yml.
+provider "azurerm" {
+  features {}
+}
+
 # Pinned module ref. Renovate proposes bumps as pull requests.
 module "registry" {
   source = "git::https://github.com/fideslayer/registry-deploy.git//modules/azure?ref=v0.1.0"
