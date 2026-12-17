@@ -102,6 +102,11 @@ resource "azurerm_postgresql_flexible_server" "registry" {
   tags                          = local.tags
 
   depends_on = [azurerm_private_dns_zone_virtual_network_link.postgres]
+
+  # Azure assigns the zone at creation. Ignore it so later plans do not drift.
+  lifecycle {
+    ignore_changes = [zone]
+  }
 }
 
 resource "azurerm_postgresql_flexible_server_configuration" "require_secure_transport" {
@@ -127,21 +132,22 @@ resource "azurerm_management_lock" "postgres" {
 # Secrets: Key Vault holds the database URL and the auth-service key.
 
 resource "azurerm_key_vault" "registry" {
-  name                       = "${local.short}kv"
-  location                   = azurerm_resource_group.registry.location
-  resource_group_name        = azurerm_resource_group.registry.name
-  tenant_id                  = data.azurerm_client_config.current.tenant_id
-  sku_name                   = "standard"
-  rbac_authorization_enabled = true
-  purge_protection_enabled   = true
-  soft_delete_retention_days = 90
-  tags                       = local.tags
+  name                          = "${local.short}kv"
+  location                      = azurerm_resource_group.registry.location
+  resource_group_name           = azurerm_resource_group.registry.name
+  tenant_id                     = data.azurerm_client_config.current.tenant_id
+  sku_name                      = "standard"
+  rbac_authorization_enabled    = true
+  purge_protection_enabled      = true
+  soft_delete_retention_days    = 90
+  public_network_access_enabled = var.public_access
+  tags                          = local.tags
 }
 
 # The identity that applies this module writes secrets.
 resource "azurerm_role_assignment" "deployer_secrets" {
   scope                = azurerm_key_vault.registry.id
-  role_definition_name = "Key Vault Administrator"
+  role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.current.object_id
 }
 
@@ -159,11 +165,17 @@ resource "azurerm_role_assignment" "registry_secrets" {
   principal_id         = azurerm_user_assigned_identity.registry.principal_id
 }
 
+# RBAC changes take time to apply. Wait before the first secret write and the first revision.
+resource "time_sleep" "rbac" {
+  create_duration = "120s"
+  depends_on      = [azurerm_role_assignment.deployer_secrets, azurerm_role_assignment.registry_secrets]
+}
+
 resource "azurerm_key_vault_secret" "database_url" {
   name         = "registry-database-url"
   key_vault_id = azurerm_key_vault.registry.id
   value        = local.database_url
-  depends_on   = [azurerm_role_assignment.deployer_secrets]
+  depends_on   = [time_sleep.rbac]
 
   # TLS guard: a check block only warns, so a precondition fails the plan instead.
   lifecycle {
@@ -178,7 +190,7 @@ resource "azurerm_key_vault_secret" "auth_api_key" {
   name         = "registry-auth-service-api-key"
   key_vault_id = azurerm_key_vault.registry.id
   value        = var.auth_service_api_key
-  depends_on   = [azurerm_role_assignment.deployer_secrets]
+  depends_on   = [time_sleep.rbac]
 }
 
 # Artifacts: Azure Files share mounted at /artifacts.
@@ -191,6 +203,7 @@ resource "azurerm_storage_account" "artifacts" {
   account_replication_type        = "LRS"
   min_tls_version                 = "TLS1_2"
   allow_nested_items_to_be_public = false
+  public_network_access_enabled   = var.public_access
   tags                            = local.tags
 }
 
@@ -198,6 +211,83 @@ resource "azurerm_storage_share" "artifacts" {
   name               = "artifacts"
   storage_account_id = azurerm_storage_account.artifacts.id
   quota              = var.artifacts_share_quota_gb
+}
+
+# Private endpoints: Key Vault and the artifacts share are reached only inside the virtual network.
+
+resource "azurerm_subnet" "private_endpoints" {
+  name                 = "private-endpoints"
+  resource_group_name  = azurerm_resource_group.registry.name
+  virtual_network_name = azurerm_virtual_network.registry.name
+  address_prefixes     = ["10.20.2.16/28"]
+}
+
+resource "azurerm_private_dns_zone" "vault" {
+  name                = "privatelink.vaultcore.azure.net"
+  resource_group_name = azurerm_resource_group.registry.name
+  tags                = local.tags
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "vault" {
+  name                  = "vault-link"
+  resource_group_name   = azurerm_resource_group.registry.name
+  private_dns_zone_name = azurerm_private_dns_zone.vault.name
+  virtual_network_id    = azurerm_virtual_network.registry.id
+  tags                  = local.tags
+}
+
+resource "azurerm_private_endpoint" "vault" {
+  name                = "${var.name_prefix}-${local.suffix}-kv-pe"
+  location            = azurerm_resource_group.registry.location
+  resource_group_name = azurerm_resource_group.registry.name
+  subnet_id           = azurerm_subnet.private_endpoints.id
+  tags                = local.tags
+
+  private_service_connection {
+    name                           = "vault"
+    private_connection_resource_id = azurerm_key_vault.registry.id
+    subresource_names              = ["vault"]
+    is_manual_connection           = false
+  }
+
+  private_dns_zone_group {
+    name                 = "vault"
+    private_dns_zone_ids = [azurerm_private_dns_zone.vault.id]
+  }
+}
+
+resource "azurerm_private_dns_zone" "file" {
+  name                = "privatelink.file.core.windows.net"
+  resource_group_name = azurerm_resource_group.registry.name
+  tags                = local.tags
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "file" {
+  name                  = "file-link"
+  resource_group_name   = azurerm_resource_group.registry.name
+  private_dns_zone_name = azurerm_private_dns_zone.file.name
+  virtual_network_id    = azurerm_virtual_network.registry.id
+  tags                  = local.tags
+}
+
+resource "azurerm_private_endpoint" "artifacts" {
+  name                = "${var.name_prefix}-${local.suffix}-st-pe"
+  location            = azurerm_resource_group.registry.location
+  resource_group_name = azurerm_resource_group.registry.name
+  subnet_id           = azurerm_subnet.private_endpoints.id
+  tags                = local.tags
+
+  private_service_connection {
+    name                           = "artifacts"
+    private_connection_resource_id = azurerm_storage_account.artifacts.id
+    subresource_names              = ["file"]
+    is_manual_connection           = false
+  }
+
+  private_dns_zone_group {
+    name                 = "file"
+    private_dns_zone_ids = [azurerm_private_dns_zone.file.id]
+  }
 }
 
 # Container Apps: registry container, probes, ingress.
@@ -227,6 +317,8 @@ resource "azurerm_container_app_environment_storage" "artifacts" {
   share_name                   = azurerm_storage_share.artifacts.name
   access_key                   = azurerm_storage_account.artifacts.primary_access_key
   access_mode                  = "ReadWrite"
+  # The share mounts through the private endpoint, so the endpoint must exist first.
+  depends_on = [azurerm_private_endpoint.artifacts]
 }
 
 resource "azurerm_container_app" "registry" {
@@ -353,25 +445,36 @@ resource "azurerm_container_app" "registry" {
   }
 
   depends_on = [
-    azurerm_role_assignment.registry_secrets,
+    time_sleep.rbac,
     azurerm_key_vault_secret.database_url,
     azurerm_key_vault_secret.auth_api_key,
+    azurerm_private_endpoint.vault,
+    azurerm_private_endpoint.artifacts,
   ]
 }
 
-# Custom domain with a managed certificate. Validation uses a CNAME, so DNS must point at ingress_fqdn first.
+# Custom domain and managed certificate. Azure Container Apps issues a managed
+# certificate only for a hostname already added to the app. So the custom domain
+# comes first, and the certificate depends on it. Validation uses a CNAME, so DNS
+# must point at ingress_fqdn before the certificate can validate.
+# Pattern: upstream docs, azurerm_container_app_custom_domain (Example Usage -
+# Managed Certificate) and azurerm_container_app_environment_managed_certificate.
+
+resource "azurerm_container_app_custom_domain" "registry" {
+  name             = var.domain
+  container_app_id = azurerm_container_app.registry.id
+
+  lifecycle {
+    # The managed certificate sets these values. Ignore them so Terraform does not recreate the domain.
+    ignore_changes = [certificate_binding_type, container_app_environment_certificate_id]
+  }
+}
 
 resource "azurerm_container_app_environment_managed_certificate" "registry" {
   name                         = "registry-${local.suffix}"
   container_app_environment_id = azurerm_container_app_environment.registry.id
   subject_name                 = var.domain
   domain_control_validation    = "CNAME"
-}
 
-resource "azurerm_container_app_custom_domain" "registry" {
-  name                     = var.domain
-  container_app_id         = azurerm_container_app.registry.id
-  certificate_binding_type = "SniEnabled"
-  # The provider picks the managed certificate for this domain. Create it first.
-  depends_on = [azurerm_container_app_environment_managed_certificate.registry]
+  depends_on = [azurerm_container_app_custom_domain.registry]
 }

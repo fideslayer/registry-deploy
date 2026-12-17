@@ -43,13 +43,19 @@ variable "cors_origin" {
 
 variable "name_prefix" {
   type        = string
-  description = "Short prefix for resource names. Lowercase letters and digits only, 3 to 8 characters."
+  description = "Short prefix for resource names. Starts with a lowercase letter, then lowercase letters or digits, 3 to 8 characters in all."
   default     = "flreg"
 
   validation {
-    condition     = can(regex("^[a-z0-9]{3,8}$", var.name_prefix))
-    error_message = "name_prefix must be 3 to 8 lowercase letters or digits."
+    condition     = can(regex("^[a-z][a-z0-9]{2,7}$", var.name_prefix))
+    error_message = "name_prefix must start with a letter and use 3 to 8 lowercase letters or digits."
   }
+}
+
+variable "public_access" {
+  type        = bool
+  description = "Opt in to public network access on Key Vault and the artifacts storage account. Default false: both use private endpoints only, so the Terraform runner must reach the virtual network."
+  default     = false
 }
 
 variable "tags" {
