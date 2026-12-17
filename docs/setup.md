@@ -6,7 +6,11 @@ Five steps. Your cloud account runs the registry. FidesLayer maintains the modul
 
 One registry deployment in your cloud account: a container service, a managed database, object storage for state and logs, a public endpoint on your domain, and the identity and network rules they need. The exact resource list comes with the first module release (`modules/<cloud>/`).
 
-Rough cost (estimate, not measured): low tens of US dollars per month for a small setup, before traffic. Measured figures come with the first module release.
+Cost: nothing here is measured yet. Each cloud bills these components. Estimate them with the provider calculator for your region and size:
+
+- **AWS** (`modules/aws`): NAT gateway (hourly and per GB processed), Application Load Balancer (hourly and capacity units), RDS PostgreSQL instance (`db_instance_class`), RDS storage and backups, Fargate vCPU and memory for the running task, EFS storage, S3 storage for ALB access logs, Secrets Manager secrets, CloudWatch Logs, data transfer out. Calculator: https://calculator.aws/
+- **GCP** (`modules/gcp`): Cloud Run, Cloud SQL for PostgreSQL, Secret Manager, Artifact Registry, VPC connector or egress. Calculator: https://cloud.google.com/products/calculator
+- **Azure** (`modules/azure`): Container Apps, PostgreSQL Flexible Server, Key Vault, Azure Files, virtual network. Calculator: https://azure.microsoft.com/pricing/calculator/
 
 ## Step 1. Use this template
 
@@ -141,6 +145,24 @@ In your cloud's folder, rename `deploy.auto.tfvars.example` to `deploy.auto.tfva
 ## Step 5. Merge
 
 Open a pull request with your changes. Review the plan comment on the pull request, then merge to `main`.
+
+## AWS: one-time steps after the first apply
+
+Run these once, after `terraform apply` on `main`. The module prints the names you need as outputs. Full details are in `modules/aws/README.md`.
+
+1. **Set the auth-service API key.** Do this before the first task can start. Terraform writes the database URL for you.
+
+   ```sh
+   aws secretsmanager put-secret-value --secret-id <auth_api_key_secret_name> --secret-string '<AUTH_SERVICE_API_KEY>'
+   ```
+
+   Then force a new deployment so tasks read the secret: `aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment`.
+
+2. **Validate the certificate.** Add the `acm_validation_records` output as DNS CNAME records. Wait until ACM shows the certificate as issued. If the apply failed on the HTTPS listener, apply again after validation.
+
+3. **Point the domain at the load balancer.** Create a DNS ALIAS (or CNAME) for `domain` to `load_balancer_dns_name`.
+
+The database connection uses `sslmode=require`. It encrypts traffic but does not verify the server certificate. This is a known gap in the AWS module. The database password is in Terraform state, and password rotation is off.
 
 ## Updates
 
