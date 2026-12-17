@@ -40,6 +40,6 @@ variable "auth_service_api_key" {
 
   validation {
     condition     = length(var.auth_service_api_key) > 0
-    error_message = "Set the AUTH_SERVICE_API_KEY repository secret."
+    error_message = "Set the AUTH_SERVICE_API_KEY repository secret. Pull requests from forks get no secrets."
   }
 }

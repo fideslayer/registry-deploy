@@ -131,7 +131,7 @@ In **Settings > Secrets and variables > Actions**, set these.
 | `AZURE_CLIENT_ID` | variable | Azure only |
 | `AZURE_TENANT_ID` | variable | Azure only |
 | `AZURE_SUBSCRIPTION_ID` | variable | Azure only |
-| `AUTH_SERVICE_API_KEY` | secret | All clouds. FidesLayer supplies the value. |
+| `AUTH_SERVICE_API_KEY` | secret | GCP only for now. FidesLayer supplies the value. |
 | `ALLOW_DESTROY` | variable | Optional. Set to `true` only when a release must delete or replace resources. Without it, the main apply stops on any delete or replace. |
 
 ## Step 4. Edit the tfvars file
