@@ -18,7 +18,6 @@ locals {
   tags  = var.tags
   # The registry trusts its own https URL as the token audience.
   base_url     = "https://${var.domain}"
-  pull_enabled = var.registry_pull_token != null
   db_name      = "fideslayer_registry"
   db_user      = "fideslayer_api"
   database_url = "postgresql://${local.db_user}:${random_password.postgres.result}@${azurerm_postgresql_flexible_server.registry.fqdn}:5432/${local.db_name}?sslmode=require"
@@ -252,23 +251,6 @@ resource "azurerm_container_app" "registry" {
     name                = "auth-service-api-key"
     key_vault_secret_id = azurerm_key_vault_secret.auth_api_key.versionless_id
     identity            = azurerm_user_assigned_identity.registry.id
-  }
-
-  dynamic "secret" {
-    for_each = local.pull_enabled ? [1] : []
-    content {
-      name  = "registry-pull-token"
-      value = var.registry_pull_token
-    }
-  }
-
-  dynamic "registry" {
-    for_each = local.pull_enabled ? [1] : []
-    content {
-      server               = "ghcr.io"
-      username             = var.registry_pull_username
-      password_secret_name = "registry-pull-token"
-    }
   }
 
   ingress {

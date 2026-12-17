@@ -19,19 +19,6 @@ variable "registry_image" {
   default     = "ghcr.io/fideslayer/registry"
 }
 
-variable "registry_pull_username" {
-  type        = string
-  description = "GitHub user name that owns registry_pull_token. Required when registry_pull_token is set."
-  default     = null
-}
-
-variable "registry_pull_token" {
-  type        = string
-  description = "Token that pulls the registry image from GHCR. Only needed while the image is private. Pass it as TF_VAR_registry_pull_token, never in a tfvars file."
-  sensitive   = true
-  default     = null
-}
-
 variable "auth_service_url" {
   type        = string
   description = "Base URL of the FidesLayer auth-service the registry trusts. Also the expected token issuer."

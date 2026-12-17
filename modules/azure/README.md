@@ -4,7 +4,7 @@ Runs the FidesLayer registry in your Azure subscription.
 
 Creates:
 
-- Container Apps environment and a single registry container (`min_replicas = max_replicas = 1`). Image: `<registry_image>:<registry_version>`, for example `ghcr.io/fideslayer/registry:0.1.0`. The image tag has no `v` prefix. The module source ref is still the git tag `v0.1.0`.
+- Container Apps environment and a single registry container (`min_replicas = max_replicas = 1`). Image: `<registry_image>:<registry_version>`, for example `ghcr.io/fideslayer/registry:0.1.0`. The image is public, so no pull credentials are needed. The image tag has no `v` prefix. The module source ref is still the git tag `v0.1.0`.
 - Health probes on `/health`, port 8787.
 - External ingress with a managed certificate for `domain`.
 - PostgreSQL Flexible Server 17. Private access only. TLS required (`require_secure_transport = ON`). 35-day backups by default. `CanNotDelete` management lock.
@@ -41,8 +41,6 @@ Apply in two steps.
 | `domain` | string | none | Public hostname of the registry. |
 | `registry_version` | string | none | SemVer without `v`, for example `0.1.0`. |
 | `registry_image` | string | `ghcr.io/fideslayer/registry` | Image repository without tag. |
-| `registry_pull_username` | string | `null` | GitHub user that owns `registry_pull_token`. Required with the token. |
-| `registry_pull_token` | string (sensitive) | `null` | GHCR pull token. Needed only while the image is private. Set with `TF_VAR_registry_pull_token`. |
 | `auth_service_url` | string | none | Auth-service base URL. Also the expected token issuer. |
 | `auth_service_api_key` | string (sensitive) | none | Auth-service API key. Stored in Key Vault. Set with `TF_VAR_auth_service_api_key`. |
 | `scoped_token_jwks_url` | string | `""` | JWKS URL for scoped tokens. Empty disables the check. |
