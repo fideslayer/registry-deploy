@@ -1,0 +1,95 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.11
+
+      - name: Format check
+        run: tofu fmt -check -recursive
+
+  modules:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: [gcp, aws, azure]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.11
+
+      # shortcut: modules without .tf files are skipped, upgrade when module PRs land on main.
+      - name: Validate and test module
+        env:
+          CLOUD: ${{ matrix.cloud }}
+        run: |
+          set -euo pipefail
+          dir="modules/$CLOUD"
+          if ! compgen -G "$dir/*.tf" > /dev/null; then
+            echo "::notice::$dir has no .tf files yet. Skipped."
+            exit 0
+          fi
+          cd "$dir"
+          tofu init -backend=false -input=false
+          tofu validate
+          if compgen -G "*.tftest.hcl" > /dev/null || compgen -G "tests/*.tftest.hcl" > /dev/null; then
+            tofu test
+          fi
+
+  roots:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: [gcp, aws, azure]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.11
+
+      # The root pins the module by git tag. Until that tag exists, validate a
+      # CI-only copy that points at the local module. The repository copy stays unchanged.
+      # shortcut: remove this rewrite once v0.1.0 is tagged and init can fetch it.
+      - name: Validate root against local module
+        env:
+          CLOUD: ${{ matrix.cloud }}
+        run: |
+          set -euo pipefail
+          root="clouds/$CLOUD"
+          if [ ! -d "$root" ]; then
+            echo "::notice::$root is not in this copy. Skipped."
+            exit 0
+          fi
+          if ! compgen -G "modules/$CLOUD/*.tf" > /dev/null; then
+            echo "::notice::modules/$CLOUD has no .tf files yet. Skipped."
+            exit 0
+          fi
+          work="$RUNNER_TEMP/root-$CLOUD"
+          cp -R "$root" "$work"
+          sed -i -E "s#git::https://github.com/fideslayer/registry-deploy.git//modules/${CLOUD}[?]ref=v[0-9.]+#${GITHUB_WORKSPACE}/modules/${CLOUD}#" "$work/main.tf"
+          grep -qF "${GITHUB_WORKSPACE}/modules/${CLOUD}\"" "$work/main.tf"
+          cd "$work"
+          tofu init -backend=false -input=false
+          tofu validate

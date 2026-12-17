@@ -26,6 +26,10 @@
   ],
   "packageRules": [
     {
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
+    {
       "matchPackageNames": ["fideslayer/registry-deploy", "ghcr.io/fideslayer/registry"],
       "groupName": "registry release",
       "automerge": false,
