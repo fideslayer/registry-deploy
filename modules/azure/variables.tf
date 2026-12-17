@@ -10,7 +10,7 @@ variable "domain" {
 
 variable "registry_version" {
   type        = string
-  description = "Registry release in SemVer form without a v prefix, for example 0.1.0. The image tag becomes v<registry_version>."
+  description = "Registry release in bare SemVer form, for example 0.1.0. Used as the image tag: ghcr.io/fideslayer/registry:<registry_version>. No v prefix."
 }
 
 variable "registry_image" {

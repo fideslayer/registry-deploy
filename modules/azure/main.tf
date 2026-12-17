@@ -18,7 +18,6 @@ locals {
   tags  = var.tags
   # The registry trusts its own https URL as the token audience.
   base_url     = "https://${var.domain}"
-  image_tag    = "v${var.registry_version}"
   pull_enabled = var.registry_pull_token != null
   db_name      = "fideslayer_registry"
   db_user      = "fideslayer_api"
@@ -295,7 +294,7 @@ resource "azurerm_container_app" "registry" {
 
     container {
       name   = "registry"
-      image  = "${var.registry_image}:${local.image_tag}"
+      image  = "${var.registry_image}:${var.registry_version}"
       cpu    = var.container_cpu
       memory = var.container_memory
 
