@@ -118,9 +118,9 @@ resource "aws_ecs_service" "registry" {
   health_check_grace_period_seconds = 30
 
   network_configuration {
-    subnets          = local.public_subnet_ids
+    subnets          = local.task_subnet_ids
     security_groups  = [aws_security_group.task.id]
-    assign_public_ip = true
+    assign_public_ip = var.public_tasks
   }
 
   load_balancer {
@@ -137,7 +137,7 @@ resource "aws_ecs_service" "registry" {
   depends_on = [
     aws_lb_listener.https,
     aws_efs_mount_target.artifacts,
-    aws_secretsmanager_secret_version.database_url,
+    aws_nat_gateway.this,
     aws_iam_role_policy_attachment.execution,
   ]
 }

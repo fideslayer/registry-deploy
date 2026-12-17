@@ -20,6 +20,18 @@ resource "aws_lb" "this" {
   subnets                    = local.public_subnet_ids
   drop_invalid_header_fields = true
   enable_deletion_protection = true
+
+  dynamic "access_logs" {
+    for_each = var.alb_access_logs_enabled ? [1] : []
+
+    content {
+      bucket  = aws_s3_bucket.alb_logs[0].bucket
+      prefix  = "alb"
+      enabled = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_policy.alb_logs]
 }
 
 resource "aws_lb_target_group" "this" {

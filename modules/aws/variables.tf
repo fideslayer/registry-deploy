@@ -61,14 +61,26 @@ variable "vpc_cidr" {
 
 variable "public_subnet_ids" {
   type        = list(string)
-  description = "Two public subnet IDs in different AZs, for the load balancer and tasks. Required with vpc_id. Tasks get public IPs and need an internet route to pull the image."
+  description = "Two public subnet IDs in different AZs, for the load balancer. Required with vpc_id. Also used for tasks when public_tasks = true."
   default     = null
 }
 
 variable "private_subnet_ids" {
   type        = list(string)
-  description = "Two private subnet IDs in different AZs, for RDS and EFS mount targets. Required with vpc_id."
+  description = "Two private subnet IDs in different AZs, for tasks, RDS and EFS mount targets. Required with vpc_id. Private subnets need a NAT route to reach GHCR and the auth-service."
   default     = null
+}
+
+variable "public_tasks" {
+  type        = bool
+  description = "Run tasks in public subnets with public IPs instead of private subnets behind NAT. Cheaper (no NAT gateway) and less isolated. Default false."
+  default     = false
+}
+
+variable "alb_access_logs_enabled" {
+  type        = bool
+  description = "Write load balancer access logs to an S3 bucket this module creates. Default true. Turn off only if you ship logs another way."
+  default     = true
 }
 
 variable "acm_certificate_arn" {

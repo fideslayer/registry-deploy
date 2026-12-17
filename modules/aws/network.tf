@@ -7,6 +7,8 @@ locals {
   vpc_id             = coalesce(var.vpc_id, one(aws_vpc.this[*].id))
   public_subnet_ids  = local.create_vpc ? aws_subnet.public[*].id : var.public_subnet_ids
   private_subnet_ids = local.create_vpc ? aws_subnet.private[*].id : var.private_subnet_ids
+  # Private by default. Public tasks are an explicit opt-in (cheaper, less isolated).
+  task_subnet_ids = var.public_tasks ? local.public_subnet_ids : local.private_subnet_ids
 }
 
 resource "aws_vpc" "this" {
@@ -28,7 +30,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.this[0].id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
   availability_zone       = data.aws_availability_zones.available.names[count.index]
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
   tags                    = { Name = "${var.name}-public-${count.index}" }
 }
 
@@ -40,7 +42,6 @@ resource "aws_subnet" "private" {
   tags              = { Name = "${var.name}-private-${count.index}" }
 }
 
-# Private subnets get no default route. RDS and EFS do not need internet access.
 resource "aws_route_table" "public" {
   count  = local.create_vpc ? 1 : 0
   vpc_id = aws_vpc.this[0].id
@@ -57,6 +58,41 @@ resource "aws_route_table_association" "public" {
   count          = local.create_vpc ? 2 : 0
   subnet_id      = aws_subnet.public[count.index].id
   route_table_id = aws_route_table.public[0].id
+}
+
+# One NAT gateway serves both private subnets. It is a single point of failure in
+# one AZ. Use one NAT per AZ for stricter availability (more cost).
+resource "aws_eip" "nat" {
+  count  = local.create_vpc ? 1 : 0
+  domain = "vpc"
+  tags   = { Name = "${var.name}-nat" }
+}
+
+resource "aws_nat_gateway" "this" {
+  count         = local.create_vpc ? 1 : 0
+  allocation_id = aws_eip.nat[0].id
+  subnet_id     = aws_subnet.public[0].id
+  tags          = { Name = "${var.name}-nat" }
+
+  depends_on = [aws_internet_gateway.this]
+}
+
+resource "aws_route_table" "private" {
+  count  = local.create_vpc ? 1 : 0
+  vpc_id = aws_vpc.this[0].id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.this[0].id
+  }
+
+  tags = { Name = "${var.name}-private" }
+}
+
+resource "aws_route_table_association" "private" {
+  count          = local.create_vpc ? 2 : 0
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.private[0].id
 }
 
 resource "aws_security_group" "alb" {
@@ -87,8 +123,8 @@ resource "aws_security_group" "alb" {
   }
 }
 
-# Tasks sit in public subnets with public IPs, so they can reach GHCR and the
-# auth-service without NAT. Only the load balancer reaches them.
+# Tasks reach GHCR and the auth-service through NAT (private mode) and accept
+# traffic only from the load balancer.
 resource "aws_security_group" "task" {
   name   = "${var.name}-task"
   vpc_id = local.vpc_id
