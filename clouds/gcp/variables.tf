@@ -27,3 +27,19 @@ variable "cors_origin" {
   type        = string
   description = "Web app origin allowed by CORS, for example https://app.example.com."
 }
+
+variable "project" {
+  type        = string
+  description = "GCP project ID that hosts the registry, for example my-registry-project."
+}
+
+variable "auth_service_api_key" {
+  type        = string
+  description = "API key the registry sends to the auth-service. Set it with TF_VAR_auth_service_api_key, not in a tfvars file."
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.auth_service_api_key)) > 0
+    error_message = "Set AUTH_SERVICE_API_KEY: the repository secret in CI, or TF_VAR_auth_service_api_key locally. Fork pull requests get no secrets."
+  }
+}

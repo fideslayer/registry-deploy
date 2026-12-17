@@ -1,6 +1,9 @@
 # The only file you edit. Rename it to deploy.auto.tfvars, then fill in the values.
 # This folder must match the CLOUD repo variable (gcp).
 
+# GCP project ID that hosts the registry.
+project = "my-registry-project"
+
 # Region in GCP.
 region = "europe-west1"
 

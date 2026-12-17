@@ -31,6 +31,8 @@ jobs:
       run:
         # One root per cloud. vars.CLOUD selects the folder.
         working-directory: clouds/${{ vars.CLOUD }}
+    env:
+      TF_VAR_auth_service_api_key: ${{ secrets.AUTH_SERVICE_API_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
