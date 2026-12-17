@@ -4,9 +4,10 @@ output "ingress_fqdn" {
 }
 
 output "custom_domain_verification_id" {
-  description = "Value for the asuid TXT record of domain. Azure uses it to verify the custom domain."
+  description = "Value for the asuid TXT record of domain. Azure uses it to verify the custom domain. Read it with tofu output -raw."
   value       = azurerm_container_app.registry.custom_domain_verification_id
-  sensitive   = false
+  # The azurerm provider marks this value sensitive, so OpenTofu requires the flag.
+  sensitive = true
 }
 
 output "registry_url" {

@@ -59,7 +59,7 @@ Apply in two steps.
 | Name | Description |
 |------|-------------|
 | `ingress_fqdn` | Azure hostname. Target of the `domain` CNAME. |
-| `custom_domain_verification_id` | Value of the `asuid.<domain>` TXT record. |
+| `custom_domain_verification_id` | Value of the `asuid.<domain>` TXT record. Marked sensitive: read it with `tofu output -raw custom_domain_verification_id`. |
 | `registry_url` | Public https URL. Equals `API_BASE_URL`. |
 | `database_fqdn` | Private PostgreSQL hostname. |
 | `key_vault_name` | Key Vault that holds the secrets. |
