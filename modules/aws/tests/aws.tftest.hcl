@@ -97,3 +97,16 @@ run "access_logs_can_be_turned_off" {
     error_message = "No access logs bucket when alb_access_logs_enabled is false."
   }
 }
+
+run "public_tasks_skip_nat" {
+  command = plan
+
+  variables {
+    public_tasks = true
+  }
+
+  assert {
+    condition     = length(aws_nat_gateway.this) == 0
+    error_message = "No NAT gateway when public_tasks is true."
+  }
+}

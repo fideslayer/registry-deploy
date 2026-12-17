@@ -137,6 +137,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "alb_logs" {
   }
 }
 
+data "aws_elb_service_account" "current" {}
+
 data "aws_iam_policy_document" "alb_logs" {
   count = var.alb_access_logs_enabled ? 1 : 0
 
@@ -150,6 +152,12 @@ data "aws_iam_policy_document" "alb_logs" {
     principals {
       type        = "Service"
       identifiers = ["logdelivery.elasticloadbalancing.amazonaws.com"]
+    }
+
+    # Older regions still deliver logs as the regional ELB account.
+    principals {
+      type        = "AWS"
+      identifiers = [data.aws_elb_service_account.current.arn]
     }
 
     condition {

@@ -32,10 +32,10 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions = ["secretsmanager:GetSecretValue"]
-    resources = compact([
+    resources = [
       aws_secretsmanager_secret.database_url.arn,
       aws_secretsmanager_secret.auth_api_key.arn,
-    ])
+    ]
   }
 }
 
