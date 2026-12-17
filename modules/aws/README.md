@@ -18,7 +18,7 @@ Two forms of one release. Renovate updates both together.
 - **Network.** A new VPC with two public subnets (load balancer), two private subnets (tasks, database, EFS) and one NAT gateway. Or your existing VPC (`vpc_id`).
 - **Registry service.** ECS Fargate, one task, in private subnets. Image `ghcr.io/fideslayer/registry:<registry_version>`. Health check `GET /health` on port 8787.
 - **Load balancer.** Application Load Balancer. HTTPS on 443 with an ACM certificate for `domain`. HTTP on 80 redirects to HTTPS. Access logs to an S3 bucket this module creates.
-- **Database.** RDS PostgreSQL 17 in private subnets. `rds.force_ssl = 1`. Encrypted storage, 7-day backups, deletion protection. The master password is managed by RDS in Secrets Manager.
+- **Database.** RDS PostgreSQL 17 in private subnets. `rds.force_ssl = 1`. Encrypted storage, 7-day backups, deletion protection. Terraform sets the master password and writes `API_DATABASE_URL` to Secrets Manager. Password rotation is off. The password is in Terraform state.
 - **Artifacts.** EFS file system mounted at `/artifacts`. Artifacts survive task restarts.
 - **Secrets.** Secrets Manager entries for `API_DATABASE_URL` and `AUTH_SERVICE_API_KEY`. Each value is set by the operator, never by Terraform.
 - **Logs.** CloudWatch log group, 30-day retention.
@@ -65,25 +65,13 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
 | `acm_validation_records` | DNS records that validate the new certificate. |
 | `auth_api_key_secret_name` | Secret that holds `AUTH_SERVICE_API_KEY`. |
 | `database_url_secret_name` | Secret that holds `API_DATABASE_URL`. |
-| `database_master_user_secret_arn` | RDS-managed secret with the master username and password. |
 | `database_endpoint` | RDS address. Reachable from registry tasks only. |
 | `alb_access_logs_bucket` | Bucket that receives ALB access logs. Empty when logs are off. |
 | `ecs_cluster_name`, `ecs_service_name` | Service identifiers for status checks. |
 
 ## After the first apply
 
-1. **Set the database URL.** The registry reads only `API_DATABASE_URL`. ECS cannot build that string from the RDS-managed secret, so you write it once. Use `sslmode=require`:
-
-   ```sh
-   MASTER=$(aws secretsmanager get-secret-value --secret-id <database_master_user_secret_arn> --query SecretString --output text)
-   PASS=$(printf '%s' "$MASTER" | jq -r .password | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read().strip(),safe=""))')
-   aws secretsmanager put-secret-value --secret-id <database_url_secret_name> \
-     --secret-string "postgresql://fideslayer_api:${PASS}@<database_endpoint>:5432/fideslayer_registry?sslmode=require"
-   ```
-
-   RDS rotates the master password about every 7 days by default. The URL secret does not follow rotation, so run this step again after each rotation. Until a least-privilege app user replaces the master user here, tasks lose database access after the first rotation.
-
-2. **Set the auth-service API key.**
+1. **Set the auth-service API key.**
 
    ```sh
    aws secretsmanager put-secret-value \
@@ -91,14 +79,14 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
      --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
-   The task does not start until steps 1 and 2 are done. ECS reads secrets only at task start, so after steps 1 and 2 and after each rotation, force a new deployment:
+   The task does not start until this step is done. ECS reads secrets only at task start. If you change a secret later, force a new deployment:
    ```sh
    aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment
    ```
 
-3. **Validate the certificate.** Unless you passed `acm_certificate_arn`, add the `acm_validation_records` as DNS CNAME records. The HTTPS listener needs an issued certificate. If the apply fails on the listener, validate the record and apply again.
+2. **Validate the certificate.** Unless you passed `acm_certificate_arn`, add the `acm_validation_records` as DNS CNAME records. The HTTPS listener needs an issued certificate. If the apply fails on the listener, validate the record and apply again.
 
-4. **Point the domain at the load balancer.** Create a DNS ALIAS or CNAME for `domain` to `load_balancer_dns_name`.
+3. **Point the domain at the load balancer.** Create a DNS ALIAS or CNAME for `domain` to `load_balancer_dns_name`.
 
 ## Deploy role permissions (default scope)
 
@@ -116,12 +104,15 @@ The role that GitHub OIDC assumes needs these actions. Scope each resource to th
 | `logs` | Log group |
 | `acm` | Certificate and validation |
 | `iam` | Create and attach the execution role and its policies. `iam:PassRole` for the execution role only |
+| `iam:CreateServiceLinkedRole` | First apply in an account. ECS, ELB and RDS create their service-linked roles. |
 
 ## Compliance notes and gaps
 
 - **Database TLS verifies the server only partly.** `sslmode=require` encrypts the connection but does not verify the server certificate. `sslmode=verify-full` with the RDS CA bundle is the stronger setting. The registry image does not document loading a custom CA file, so this module keeps `require`. Confirm the image can load the RDS CA bundle before you change it. Until then, record this as a known gap for auditors.
 - **Image access.** The module pulls `ghcr.io/fideslayer/registry` without credentials. The image must be public on GHCR.
-- **Artifacts.** The `/artifacts` EFS mount has no access point. The image must allow writes to it as its runtime user.
+- **Artifacts.** The `/artifacts` EFS mount has no access point. The `fideslayer/registry` image sets no `USER`, so it runs as root and can write there. If the image later runs as a non-root user, add an access point with that uid and gid.
+- **Database password in state.** Terraform state holds the database password. Use an encrypted remote state backend with restricted access.
+- **Password rotation.** Not enabled. Rotation would change the password and leave `API_DATABASE_URL` stale. A later opt-in will update the secret on rotation.
 - **Single task and single database.** No Multi-AZ, no autoscaling.
 - **One NAT gateway.** It is a single point of failure in one AZ.
 - **Deletion protection.** `terraform destroy` fails while it is on, for the database and the load balancer. Turn it off first and take a final snapshot.

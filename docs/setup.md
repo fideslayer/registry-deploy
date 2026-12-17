@@ -148,32 +148,21 @@ Open a pull request with your changes. Review the plan comment on the pull reque
 
 ## AWS: one-time steps after the first apply
 
-Run these once, after `terraform apply` on `main`. The module prints the names and ARNs you need as outputs. Full details are in `modules/aws/README.md`.
+Run these once, after `terraform apply` on `main`. The module prints the names you need as outputs. Full details are in `modules/aws/README.md`.
 
-1. **Set the database URL.** ECS cannot build the URL from the RDS-managed secret, so write it yourself. Use `sslmode=require`:
-
-   ```sh
-   MASTER=$(aws secretsmanager get-secret-value --secret-id <database_master_user_secret_arn> --query SecretString --output text)
-   PASS=$(printf '%s' "$MASTER" | jq -r .password | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read().strip(),safe=""))')
-   aws secretsmanager put-secret-value --secret-id <database_url_secret_name> \
-     --secret-string "postgresql://fideslayer_api:${PASS}@<database_endpoint>:5432/fideslayer_registry?sslmode=require"
-   ```
-
-   RDS rotates the master password about every 7 days by default. Run this step again after each rotation, or new database connections fail.
-
-2. **Set the auth-service API key.** The task does not start until steps 1 and 2 are done:
+1. **Set the auth-service API key.** The task does not start until this step is done. Terraform writes the database URL for you.
 
    ```sh
    aws secretsmanager put-secret-value --secret-id <auth_api_key_secret_name> --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
-   After steps 1 and 2, and after each rotation, force a new deployment so running tasks read the secrets: `aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment`.
+   If you change a secret later, force a new deployment so running tasks read it: `aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment`.
 
-3. **Validate the certificate.** Add the `acm_validation_records` output as DNS CNAME records. Wait until ACM shows the certificate as issued. If the apply failed on the HTTPS listener, apply again after validation.
+2. **Validate the certificate.** Add the `acm_validation_records` output as DNS CNAME records. Wait until ACM shows the certificate as issued. If the apply failed on the HTTPS listener, apply again after validation.
 
-4. **Point the domain at the load balancer.** Create a DNS ALIAS (or CNAME) for `domain` to `load_balancer_dns_name`.
+3. **Point the domain at the load balancer.** Create a DNS ALIAS (or CNAME) for `domain` to `load_balancer_dns_name`.
 
-The database connection uses `sslmode=require`. It encrypts traffic but does not verify the server certificate. This is a known gap in the AWS module.
+The database connection uses `sslmode=require`. It encrypts traffic but does not verify the server certificate. This is a known gap in the AWS module. The database password is in Terraform state, and password rotation is off.
 
 ## Updates
 

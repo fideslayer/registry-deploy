@@ -1,3 +1,5 @@
+mock_provider "random" {}
+
 mock_provider "aws" {
   # Tests run without AWS. ARNs and JSON documents need real-looking values.
   mock_resource "aws_lb" {
@@ -66,8 +68,13 @@ run "plan_defaults_are_protected" {
   }
 
   assert {
-    condition     = aws_db_instance.this.manage_master_user_password == true
-    error_message = "RDS master password must be managed by RDS, not Terraform."
+    condition     = !strcontains(aws_secretsmanager_secret_version.database_url.secret_string, "sslmode=disable")
+    error_message = "API_DATABASE_URL must never contain sslmode=disable."
+  }
+
+  assert {
+    condition     = strcontains(aws_secretsmanager_secret_version.database_url.secret_string, "sslmode=require")
+    error_message = "API_DATABASE_URL must use sslmode=require."
   }
 
   assert {

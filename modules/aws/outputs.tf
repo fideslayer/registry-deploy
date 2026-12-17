@@ -33,13 +33,8 @@ output "database_endpoint" {
   value       = aws_db_instance.this.address
 }
 
-output "database_master_user_secret_arn" {
-  description = "RDS-managed secret that holds the master username and password. Read it once to build the database URL secret (see README)."
-  value       = aws_db_instance.this.master_user_secret[0].secret_arn
-}
-
 output "database_url_secret_name" {
-  description = "Secrets Manager secret that holds API_DATABASE_URL. Set its value after apply (see README)."
+  description = "Secrets Manager secret that holds API_DATABASE_URL. Written by Terraform."
   value       = aws_secretsmanager_secret.database_url.name
 }
 

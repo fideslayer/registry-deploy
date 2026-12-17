@@ -18,13 +18,8 @@ output "database_endpoint" {
   value       = module.registry.database_endpoint
 }
 
-output "database_master_user_secret_arn" {
-  description = "Secrets Manager secret with the RDS master password. Read it to build API_DATABASE_URL."
-  value       = module.registry.database_master_user_secret_arn
-}
-
 output "database_url_secret_name" {
-  description = "Secrets Manager secret that holds API_DATABASE_URL. Set its value after apply."
+  description = "Secrets Manager secret that holds API_DATABASE_URL. Written by Terraform."
   value       = module.registry.database_url_secret_name
 }
 
