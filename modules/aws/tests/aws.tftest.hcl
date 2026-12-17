@@ -20,12 +20,6 @@ mock_provider "aws" {
     }
   }
 
-  mock_resource "aws_db_instance" {
-    defaults = {
-      master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:rds!test", kms_key_id = "", secret_status = "active" }]
-    }
-  }
-
   mock_resource "aws_iam_role" {
     defaults = {
       arn = "arn:aws:iam::123456789012:role/test"

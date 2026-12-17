@@ -20,7 +20,7 @@ Two forms of one release. Renovate updates both together.
 - **Load balancer.** Application Load Balancer. HTTPS on 443 with an ACM certificate for `domain`. HTTP on 80 redirects to HTTPS. Access logs to an S3 bucket this module creates.
 - **Database.** RDS PostgreSQL 17 in private subnets. `rds.force_ssl = 1`. Encrypted storage, 7-day backups, deletion protection. Terraform sets the master password and writes `API_DATABASE_URL` to Secrets Manager. Password rotation is off. The password is in Terraform state.
 - **Artifacts.** EFS file system mounted at `/artifacts`. Artifacts survive task restarts.
-- **Secrets.** Secrets Manager entries for `API_DATABASE_URL` and `AUTH_SERVICE_API_KEY`. Each value is set by the operator, never by Terraform.
+- **Secrets.** Secrets Manager entries for `API_DATABASE_URL` and `AUTH_SERVICE_API_KEY`. Terraform writes `API_DATABASE_URL`. The operator sets `AUTH_SERVICE_API_KEY`.
 - **Logs.** CloudWatch log group, 30-day retention.
 
 ## Why ECS Fargate, not App Runner
@@ -116,5 +116,5 @@ The role that GitHub OIDC assumes needs these actions. Scope each resource to th
 - **Single task and single database.** No Multi-AZ, no autoscaling.
 - **One NAT gateway.** It is a single point of failure in one AZ.
 - **Deletion protection.** `terraform destroy` fails while it is on, for the database and the load balancer. Turn it off first and take a final snapshot.
-- **Terraform state.** It does not hold the database password. It still holds the secret ARNs and the registry configuration. Keep the state bucket private.
+- **Terraform state.** It holds the database password and the full `API_DATABASE_URL`. Keep the state bucket private and encrypted.
 - **Log retention.** ALB access logs expire after 365 days. Change the lifecycle rule in `load_balancer.tf` to match your policy.
