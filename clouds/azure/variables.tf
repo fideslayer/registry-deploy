@@ -27,3 +27,9 @@ variable "cors_origin" {
   type        = string
   description = "Web app origin allowed by CORS, for example https://app.example.com."
 }
+
+variable "auth_service_api_key" {
+  type        = string
+  description = "API key the registry sends to the auth-service. Stored in Key Vault. Set with TF_VAR_auth_service_api_key, never in a tfvars file."
+  sensitive   = true
+}
