@@ -150,13 +150,13 @@ Open a pull request with your changes. Review the plan comment on the pull reque
 
 Run these once, after `terraform apply` on `main`. The module prints the names you need as outputs. Full details are in `modules/aws/README.md`.
 
-1. **Set the auth-service API key.** The task does not start until this step is done. Terraform writes the database URL for you.
+1. **Set the auth-service API key.** Do this before the first task can start. Terraform writes the database URL for you.
 
    ```sh
    aws secretsmanager put-secret-value --secret-id <auth_api_key_secret_name> --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
-   If you change a secret later, force a new deployment so running tasks read it: `aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment`.
+   Then force a new deployment so tasks read the secret: `aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment`.
 
 2. **Validate the certificate.** Add the `acm_validation_records` output as DNS CNAME records. Wait until ACM shows the certificate as issued. If the apply failed on the HTTPS listener, apply again after validation.
 

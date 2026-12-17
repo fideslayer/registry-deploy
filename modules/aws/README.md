@@ -79,7 +79,7 @@ With `vpc_id`, the private subnets must have a route to a NAT gateway (or to a p
      --secret-string '<AUTH_SERVICE_API_KEY>'
    ```
 
-   The task does not start until this step is done. ECS reads secrets only at task start. If you change a secret later, force a new deployment:
+   Run this step before the first task can start. The deployment circuit breaker can mark the first deployment failed if the key is missing. After this step, force a new deployment so tasks read the secret:
    ```sh
    aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --force-new-deployment
    ```
@@ -99,7 +99,7 @@ The role that GitHub OIDC assumes needs these actions. Scope each resource to th
 | `ecs` | Cluster, task definition, service |
 | `rds` | Instance, subnet group, parameter group |
 | `elasticfilesystem` | File system, mount targets |
-| `secretsmanager` | Secrets and versions. Read the RDS-managed secret |
+| `secretsmanager` | Secrets and versions |
 | `s3` | Access-log bucket, its policy and lifecycle |
 | `logs` | Log group |
 | `acm` | Certificate and validation |
@@ -111,10 +111,9 @@ The role that GitHub OIDC assumes needs these actions. Scope each resource to th
 - **Database TLS verifies the server only partly.** `sslmode=require` encrypts the connection but does not verify the server certificate. `sslmode=verify-full` with the RDS CA bundle is the stronger setting. The registry image does not document loading a custom CA file, so this module keeps `require`. Confirm the image can load the RDS CA bundle before you change it. Until then, record this as a known gap for auditors.
 - **Image access.** The module pulls `ghcr.io/fideslayer/registry` without credentials. The image must be public on GHCR.
 - **Artifacts.** The `/artifacts` EFS mount has no access point. The `fideslayer/registry` image sets no `USER`, so it runs as root and can write there. If the image later runs as a non-root user, add an access point with that uid and gid.
-- **Database password in state.** Terraform state holds the database password. Use an encrypted remote state backend with restricted access.
 - **Password rotation.** Not enabled. Rotation would change the password and leave `API_DATABASE_URL` stale. A later opt-in will update the secret on rotation.
 - **Single task and single database.** No Multi-AZ, no autoscaling.
 - **One NAT gateway.** It is a single point of failure in one AZ.
 - **Deletion protection.** `terraform destroy` fails while it is on, for the database and the load balancer. Turn it off first and take a final snapshot.
-- **Terraform state.** It holds the database password and the full `API_DATABASE_URL`. Keep the state bucket private and encrypted.
+- **Terraform state.** It holds the database password and the full `API_DATABASE_URL`. Keep the state bucket private and encrypted, with restricted access.
 - **Log retention.** ALB access logs expire after 365 days. Change the lifecycle rule in `load_balancer.tf` to match your policy.
