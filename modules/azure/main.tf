@@ -132,6 +132,12 @@ resource "azurerm_management_lock" "postgres" {
   scope      = azurerm_postgresql_flexible_server.registry.id
   lock_level = "CanNotDelete"
   notes      = "Protects registry data from deletion outside OpenTofu. Remove the lock before a manual teardown."
+
+  # The lock also covers the database and its settings. The lock waits for them, so tofu destroy deletes the lock first.
+  depends_on = [
+    azurerm_postgresql_flexible_server_database.registry,
+    azurerm_postgresql_flexible_server_configuration.require_secure_transport,
+  ]
 }
 
 # Secrets: Key Vault holds the database URL and the auth-service key.
@@ -206,7 +212,7 @@ resource "azurerm_storage_account" "artifacts" {
   public_network_access_enabled   = var.public_access
   tags                            = local.tags
 
-  # The artifacts live only in this share. Soft delete keeps a deleted share for 30 days, so a share replacement can be undone.
+  # The artifacts live only in this share. Soft delete keeps a deleted share for 30 days, so a deleted share can be restored.
   share_properties {
     retention_policy {
       days = 30
@@ -220,6 +226,9 @@ resource "azurerm_management_lock" "artifacts" {
   scope      = azurerm_storage_account.artifacts.id
   lock_level = "CanNotDelete"
   notes      = "Protects registry artifacts from deletion outside OpenTofu. Remove the lock before a manual teardown."
+
+  # The lock also covers the share. The lock waits for it, so tofu destroy deletes the lock first.
+  depends_on = [azurerm_storage_share.artifacts]
 }
 
 resource "azurerm_storage_share" "artifacts" {

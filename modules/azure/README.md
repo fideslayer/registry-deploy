@@ -12,7 +12,7 @@ Runs the FidesLayer registry in your Azure subscription. The registry runs on Az
 
 Each setting and its reason are comments next to the code in `main.tf`. The one choice you make is `public_access`. It is on by default so GitHub-hosted runners with OIDC reach Key Vault and the storage account over Azure RBAC, as the GCP and AWS modules do. Set `public_access = false` to turn it off.
 
-Two `CanNotDelete` locks protect registry data: `registry-database-no-delete` on the database server and `registry-artifacts-no-delete` on the artifacts storage account. The artifacts share also keeps deleted data for 30 days. The locks block deletion outside OpenTofu, such as in the portal or CLI. `tofu destroy` removes them first, then the resources. Remove them by hand before a manual teardown.
+Two `CanNotDelete` locks protect registry data: `registry-database-no-delete` on the database server and `registry-artifacts-no-delete` on the artifacts storage account. The artifacts share also keeps deleted data for 30 days. The locks block deletion outside OpenTofu, such as in the portal or CLI. `tofu destroy` removes them first, then the resources. Remove them by hand before a manual teardown. The locks protect the server, the account and the share. They do not stop file deletes inside the share through the storage key.
 
 ## Private access (opt-in)
 
