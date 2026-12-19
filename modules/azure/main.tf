@@ -17,9 +17,10 @@ locals {
   short = "${var.name_prefix}${local.suffix}"
   tags  = var.tags
   # The registry trusts its own https URL as the token audience.
-  base_url     = "https://${var.domain}"
-  db_name      = "fideslayer_registry"
-  db_user      = "fideslayer_api"
+  base_url = "https://${var.domain}"
+  db_name  = "fideslayer_registry"
+  db_user  = "fideslayer_api"
+  # sslmode=require makes the registry refuse a plaintext database connection.
   database_url = "postgresql://${local.db_user}:${random_password.postgres.result}@${azurerm_postgresql_flexible_server.registry.fqdn}:5432/${local.db_name}?sslmode=require"
 }
 
@@ -86,20 +87,22 @@ resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
 # Database: private access only, backups, deletion lock.
 
 resource "azurerm_postgresql_flexible_server" "registry" {
-  name                          = "${var.name_prefix}-${local.suffix}-pg"
-  resource_group_name           = azurerm_resource_group.registry.name
-  location                      = azurerm_resource_group.registry.location
-  version                       = "17"
-  sku_name                      = var.postgres_sku_name
-  storage_mb                    = var.postgres_storage_mb
-  administrator_login           = local.db_user
-  administrator_password        = random_password.postgres.result
-  delegated_subnet_id           = azurerm_subnet.postgres.id
-  private_dns_zone_id           = azurerm_private_dns_zone.postgres.id
+  name                   = "${var.name_prefix}-${local.suffix}-pg"
+  resource_group_name    = azurerm_resource_group.registry.name
+  location               = azurerm_resource_group.registry.location
+  version                = "17"
+  sku_name               = var.postgres_sku_name
+  storage_mb             = var.postgres_storage_mb
+  administrator_login    = local.db_user
+  administrator_password = random_password.postgres.result
+  delegated_subnet_id    = azurerm_subnet.postgres.id
+  private_dns_zone_id    = azurerm_private_dns_zone.postgres.id
+  # No public access: the server is reached only through the delegated subnet and the private DNS zone.
   public_network_access_enabled = false
-  backup_retention_days         = var.backup_retention_days
-  geo_redundant_backup_enabled  = false
-  tags                          = local.tags
+  # Backups are kept for this many days (default 35, the Azure maximum).
+  backup_retention_days        = var.backup_retention_days
+  geo_redundant_backup_enabled = false
+  tags                         = local.tags
 
   depends_on = [azurerm_private_dns_zone_virtual_network_link.postgres]
 
@@ -109,6 +112,7 @@ resource "azurerm_postgresql_flexible_server" "registry" {
   }
 }
 
+# The server refuses plaintext connections.
 resource "azurerm_postgresql_flexible_server_configuration" "require_secure_transport" {
   name      = "require_secure_transport"
   server_id = azurerm_postgresql_flexible_server.registry.id
@@ -122,21 +126,29 @@ resource "azurerm_postgresql_flexible_server_database" "registry" {
   collation = "en_US.utf8"
 }
 
+# The lock blocks deleting the database server from the portal or CLI. tofu destroy removes the lock first, then the server.
 resource "azurerm_management_lock" "postgres" {
   name       = "registry-database-no-delete"
   scope      = azurerm_postgresql_flexible_server.registry.id
   lock_level = "CanNotDelete"
-  notes      = "Protects registry data. Remove the lock before a planned teardown."
+  notes      = "Protects registry data from deletion outside OpenTofu. Remove the lock before a manual teardown."
+
+  # The lock also covers the database and its settings. The lock waits for them, so tofu destroy deletes the lock first.
+  depends_on = [
+    azurerm_postgresql_flexible_server_database.registry,
+    azurerm_postgresql_flexible_server_configuration.require_secure_transport,
+  ]
 }
 
 # Secrets: Key Vault holds the database URL and the auth-service key.
 
 resource "azurerm_key_vault" "registry" {
-  name                          = "${local.short}kv"
-  location                      = azurerm_resource_group.registry.location
-  resource_group_name           = azurerm_resource_group.registry.name
-  tenant_id                     = data.azurerm_client_config.current.tenant_id
-  sku_name                      = "standard"
+  name                = "${local.short}kv"
+  location            = azurerm_resource_group.registry.location
+  resource_group_name = azurerm_resource_group.registry.name
+  tenant_id           = data.azurerm_client_config.current.tenant_id
+  sku_name            = "standard"
+  # Access goes through Azure RBAC. Purge protection and soft delete guard against accidental deletion.
   rbac_authorization_enabled    = true
   purge_protection_enabled      = true
   soft_delete_retention_days    = 90
@@ -188,16 +200,39 @@ resource "azurerm_key_vault_secret" "auth_api_key" {
 # Artifacts: Azure Files share mounted at /artifacts.
 
 resource "azurerm_storage_account" "artifacts" {
-  name                            = "${local.short}st"
-  resource_group_name             = azurerm_resource_group.registry.name
-  location                        = azurerm_resource_group.registry.location
-  account_tier                    = "Standard"
-  account_replication_type        = "LRS"
+  name                     = "${local.short}st"
+  resource_group_name      = azurerm_resource_group.registry.name
+  location                 = azurerm_resource_group.registry.location
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+  # Refuse old TLS versions and anonymous blob access.
   min_tls_version                 = "TLS1_2"
   allow_nested_items_to_be_public = false
   https_traffic_only_enabled      = true
   public_network_access_enabled   = var.public_access
   tags                            = local.tags
+
+  # The artifacts live only in this share. Soft delete keeps a deleted share for 30 days, so a deleted share can be restored.
+  share_properties {
+    retention_policy {
+      days = 30
+    }
+  }
+}
+
+# The lock blocks deleting the storage account, and so the artifacts, from the portal or CLI. tofu destroy removes the lock first, then the account.
+resource "azurerm_management_lock" "artifacts" {
+  name       = "registry-artifacts-no-delete"
+  scope      = azurerm_storage_account.artifacts.id
+  lock_level = "CanNotDelete"
+  notes      = "Protects registry artifacts from deletion outside OpenTofu. Remove the lock before a manual teardown."
+
+  # The lock also covers the share and the private endpoint. The lock waits for them, so tofu destroy deletes the lock first.
+  # The lock also blocks replacing the share (for example after a rename) and removing the private endpoint (when public_access turns true). Remove the lock by hand for those changes.
+  depends_on = [
+    azurerm_storage_share.artifacts,
+    azurerm_private_endpoint.artifacts,
+  ]
 }
 
 resource "azurerm_storage_share" "artifacts" {
@@ -307,6 +342,7 @@ resource "azurerm_container_app_environment" "registry" {
   tags                       = local.tags
 
   # The subnet is delegated, so the environment is a workload-profiles environment.
+  # The Consumption profile bills only for the capacity the registry uses.
   workload_profile {
     name                  = "Consumption"
     workload_profile_type = "Consumption"

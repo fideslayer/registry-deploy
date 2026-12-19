@@ -10,12 +10,9 @@ Runs the FidesLayer registry in your Azure subscription. The registry runs on Az
 
 ## Security defaults
 
-- Public access is on by default for Key Vault and the artifacts storage account. GitHub-hosted runners with OIDC reach them over Azure RBAC, as the GCP and AWS modules do. Set `public_access = false` to turn it off.
-- The registry is served over HTTPS on your domain, with an Azure managed certificate.
-- Key Vault uses Azure RBAC and guards against accidental deletion.
-- Storage refuses old TLS versions and blocks anonymous blob access.
-- PostgreSQL has no public access. The server refuses plaintext connections, and the database URL requires TLS.
-- Database backups are kept for a set period. A lock protects the database server from deletion.
+Each setting and its reason are comments next to the code in `main.tf`. The one choice you make is `public_access`. It is on by default so GitHub-hosted runners with OIDC reach Key Vault and the storage account over Azure RBAC, as the GCP and AWS modules do. Set `public_access = false` to turn it off.
+
+Two `CanNotDelete` locks protect registry data: `registry-database-no-delete` on the database server and `registry-artifacts-no-delete` on the artifacts storage account. The artifacts share also keeps a deleted share for 30 days. The locks block deletion outside OpenTofu, such as in the portal or CLI. `tofu destroy` removes them first, then the resources. Remove them by hand before a manual teardown, a share replacement, or a change of `public_access` from false to true. The locks protect the server, the account and the share. They do not stop file deletes inside the share through the storage key.
 
 ## Private access (opt-in)
 
@@ -55,4 +52,3 @@ Apply in two steps, because the domain verification value exists only after the 
 
 - The registry connects to PostgreSQL as the administrator login. A least-privilege database role needs a bootstrap step, tracked as a follow-up issue in `fideslayer/registry-deploy`.
 - Destroy and domain changes unbind the old hostname before the certificate is deleted. If that fails, unbind by hand, then run destroy again.
-- The `CanNotDelete` lock blocks `tofu destroy`. Remove it first.
