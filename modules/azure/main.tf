@@ -126,14 +126,13 @@ resource "azurerm_postgresql_flexible_server_database" "registry" {
   collation = "en_US.utf8"
 }
 
+# The lock blocks deleting the database server from the portal or CLI. tofu destroy removes the lock first, then the server.
 resource "azurerm_management_lock" "postgres" {
   name       = "registry-database-no-delete"
   scope      = azurerm_postgresql_flexible_server.registry.id
   lock_level = "CanNotDelete"
-  notes      = "Protects registry data. Remove the lock before a planned teardown."
+  notes      = "Protects registry data from deletion outside OpenTofu. Remove the lock before a manual teardown."
 }
-
-# The lock blocks tofu destroy of the database server. Remove it first for a planned teardown.
 
 # Secrets: Key Vault holds the database URL and the auth-service key.
 
@@ -215,12 +214,12 @@ resource "azurerm_storage_account" "artifacts" {
   }
 }
 
-# The lock blocks deleting the storage account, and so the artifacts. Remove it first for a planned teardown.
+# The lock blocks deleting the storage account, and so the artifacts, from the portal or CLI. tofu destroy removes the lock first, then the account.
 resource "azurerm_management_lock" "artifacts" {
   name       = "registry-artifacts-no-delete"
   scope      = azurerm_storage_account.artifacts.id
   lock_level = "CanNotDelete"
-  notes      = "Protects registry artifacts. Remove the lock before a planned teardown."
+  notes      = "Protects registry artifacts from deletion outside OpenTofu. Remove the lock before a manual teardown."
 }
 
 resource "azurerm_storage_share" "artifacts" {

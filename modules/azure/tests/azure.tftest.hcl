@@ -131,6 +131,16 @@ run "plan_defaults_are_protected" {
     condition     = azurerm_management_lock.artifacts.lock_level == "CanNotDelete"
     error_message = "The artifacts storage account must have a CanNotDelete lock."
   }
+
+  assert {
+    condition     = azurerm_management_lock.artifacts.scope == azurerm_storage_account.artifacts.id
+    error_message = "The artifacts lock must protect the storage account."
+  }
+
+  assert {
+    condition     = azurerm_management_lock.postgres.scope == azurerm_postgresql_flexible_server.registry.id
+    error_message = "The database lock must protect the database server."
+  }
 }
 
 run "private_access_turns_off_public_endpoints" {
