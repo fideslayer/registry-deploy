@@ -124,7 +124,7 @@ run "plan_defaults_are_protected" {
 
   assert {
     condition     = azurerm_storage_account.artifacts.share_properties[0].retention_policy[0].days == 30
-    error_message = "The artifacts share must keep deleted data for 30 days."
+    error_message = "The artifacts share must keep a deleted share for 30 days."
   }
 
   assert {

@@ -227,8 +227,12 @@ resource "azurerm_management_lock" "artifacts" {
   lock_level = "CanNotDelete"
   notes      = "Protects registry artifacts from deletion outside OpenTofu. Remove the lock before a manual teardown."
 
-  # The lock also covers the share. The lock waits for it, so tofu destroy deletes the lock first.
-  depends_on = [azurerm_storage_share.artifacts]
+  # The lock also covers the share and the private endpoint. The lock waits for them, so tofu destroy deletes the lock first.
+  # The lock also blocks replacing the share (for example after a rename). Remove the lock by hand for that change.
+  depends_on = [
+    azurerm_storage_share.artifacts,
+    azurerm_private_endpoint.artifacts,
+  ]
 }
 
 resource "azurerm_storage_share" "artifacts" {
