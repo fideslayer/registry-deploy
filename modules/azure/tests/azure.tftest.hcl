@@ -121,6 +121,16 @@ run "plan_defaults_are_protected" {
     condition     = azurerm_storage_account.artifacts.min_tls_version == "TLS1_2"
     error_message = "Storage account must require TLS 1.2 or later."
   }
+
+  assert {
+    condition     = azurerm_storage_account.artifacts.share_properties[0].retention_policy[0].days == 30
+    error_message = "The artifacts share must keep deleted data for 30 days."
+  }
+
+  assert {
+    condition     = azurerm_management_lock.artifacts.lock_level == "CanNotDelete"
+    error_message = "The artifacts storage account must have a CanNotDelete lock."
+  }
 }
 
 run "private_access_turns_off_public_endpoints" {
