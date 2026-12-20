@@ -6,6 +6,4 @@ FidesLayer maintains the Terraform modules. You approve update pull requests. Re
 
 Supported clouds: GCP, AWS and Azure. Authentication uses GitHub OIDC only. No long-lived cloud keys.
 
-Not usable until v0.1.0 is tagged.
-
 Start with [docs/setup.md](docs/setup.md).
