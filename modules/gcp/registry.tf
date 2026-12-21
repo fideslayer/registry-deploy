@@ -136,7 +136,7 @@ resource "google_cloud_run_v2_service" "registry" {
     google_artifact_registry_repository_iam_member.runtime_reader,
     google_secret_manager_secret_version.database_url,
     google_secret_manager_secret_version.auth_service_api_key,
-    google_sql_user.registry,
+    terraform_data.db_bootstrap,
   ]
 }
 

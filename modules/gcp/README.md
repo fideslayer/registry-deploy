@@ -13,6 +13,7 @@ Runs the FidesLayer registry in your GCP project. The registry runs on Cloud Run
 
 - The database has no public IP address.
 - Database connections use TLS. Plaintext connections are refused.
+- The registry connects as its own runtime role, which owns only the registry database. The admin login runs one bootstrap job and is not given to the registry.
 - Automated backups and point-in-time recovery are on.
 - The database has deletion protection.
 - Secrets live in Secret Manager. The registry reads them at start.
@@ -22,6 +23,7 @@ Runs the FidesLayer registry in your GCP project. The registry runs on Cloud Run
 - Configure the `google` provider in the calling root, with a project and the region.
 - Enable billing on the project.
 - Verify the domain for the project in Google Search Console or Webmaster Central. Cloud Run refuses unverified domains.
+- Run the apply where `gcloud` is installed and logged in. The database bootstrap starts a Cloud Run job with `gcloud run jobs execute`. The identity needs `roles/run.developer`.
 
 ## Usage
 

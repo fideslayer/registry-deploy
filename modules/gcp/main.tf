@@ -48,6 +48,11 @@ resource "random_password" "database" {
   special = false
 }
 
+resource "random_password" "runtime" {
+  length  = 32
+  special = false
+}
+
 resource "google_sql_database_instance" "registry" {
   name                = "registry-postgres"
   region              = var.region
@@ -82,10 +87,18 @@ resource "google_sql_database" "registry" {
   instance = google_sql_database_instance.registry.name
 }
 
+# Admin login. Used only by the bootstrap job, never by the registry.
 resource "google_sql_user" "registry" {
   name     = "fideslayer_api"
   instance = google_sql_database_instance.registry.name
   password = random_password.database.result
+}
+
+# Runtime login the registry connects as. The bootstrap job makes it the owner of the registry database.
+resource "google_sql_user" "runtime" {
+  name     = "fideslayer_runtime"
+  instance = google_sql_database_instance.registry.name
+  password = random_password.runtime.result
 }
 
 resource "google_service_account" "registry" {

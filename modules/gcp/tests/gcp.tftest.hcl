@@ -38,14 +38,64 @@ run "plan_defaults_are_protected" {
   }
 }
 
+run "database_url_uses_runtime_role" {
+  # Plan only: the bootstrap trigger runs gcloud when applied. Plan needs known values for the URL.
+  command = plan
+
+  override_resource {
+    target = google_compute_network.registry
+    values = {
+      id = "projects/test-project/global/networks/registry"
+    }
+  }
+
+  override_resource {
+    target = google_sql_database_instance.registry
+    values = {
+      private_ip_address = "10.21.0.3"
+    }
+  }
+
+  override_resource {
+    target = random_password.runtime
+    values = {
+      result = "runtime-pw"
+    }
+  }
+
+  assert {
+    condition     = google_secret_manager_secret_version.database_url.secret_data == "postgresql://fideslayer_runtime:runtime-pw@10.21.0.3:5432/fideslayer_registry?sslmode=require"
+    error_message = "API_DATABASE_URL must use the runtime role, not the admin login."
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args[3] == "ALTER DATABASE fideslayer_registry OWNER TO fideslayer_runtime"
+    error_message = "Bootstrap must hand the registry database to the runtime role."
+  }
+}
+
 run "database_url_never_disables_tls" {
-  command = apply
+  command = plan
 
   # Cloud SQL validates the network ID format, so the mock needs a real-looking value.
   override_resource {
     target = google_compute_network.registry
     values = {
       id = "projects/test-project/global/networks/registry"
+    }
+  }
+
+  override_resource {
+    target = google_sql_database_instance.registry
+    values = {
+      private_ip_address = "10.21.0.3"
+    }
+  }
+
+  override_resource {
+    target = random_password.runtime
+    values = {
+      result = "runtime-pw"
     }
   }
 
