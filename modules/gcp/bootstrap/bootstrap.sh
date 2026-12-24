@@ -1,6 +1,8 @@
 # Command of the database bootstrap job (POSIX sh). The PG* variables name the admin login.
 # Also needs RUNTIME_ROLE, RUNTIME_PASSWORD and BOOTSTRAP_SQL (the text of bootstrap.sql).
 set -eu
+# Every failure names the job execution, to find its logs. Cloud Run sets CLOUD_RUN_EXECUTION.
+trap 'status=$?; [ "$status" -eq 0 ] || echo "Database bootstrap failed. Run: ${CLOUD_RUN_EXECUTION:-local}" >&2' EXIT
 
 # A recreated admin login has no rights on a runtime role that an earlier admin created.
 locked_out="$(psql -X -v ON_ERROR_STOP=1 -Atc "SELECT NOT pg_has_role(current_user, oid, 'MEMBER WITH ADMIN OPTION') FROM pg_roles WHERE rolname = '$RUNTIME_ROLE'")"

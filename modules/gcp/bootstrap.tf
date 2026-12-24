@@ -1,6 +1,6 @@
 # Database bootstrap. Runs inside the VPC because the instance has no public IP.
-# The bootstrap job uses the admin login to run bootstrap.sh and bootstrap.sql. They create the runtime login and hands it
-# the registry database. The runtime login runs the registry migrations at start.
+# The bootstrap job uses the admin login to run bootstrap/bootstrap.sh and bootstrap/bootstrap.sql. They create the runtime login
+# and hand it the registry database. The runtime login runs the registry migrations at start.
 # The registry never receives the admin password.
 
 resource "google_secret_manager_secret" "database_admin_password" {
@@ -98,7 +98,7 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
       containers {
         image   = "${var.region}-docker.pkg.dev/${google_artifact_registry_repository.docker_hub_proxy.project}/${google_artifact_registry_repository.docker_hub_proxy.repository_id}/library/postgres:17-alpine"
         command = ["sh", "-c"]
-        args    = [file("${path.module}/bootstrap.sh")]
+        args    = [file("${path.module}/bootstrap/bootstrap.sh")]
 
         env {
           name  = "RUNTIME_ROLE"
@@ -106,7 +106,7 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
         }
         env {
           name  = "BOOTSTRAP_SQL"
-          value = file("${path.module}/bootstrap.sql")
+          value = file("${path.module}/bootstrap/bootstrap.sql")
         }
         env {
           name = "RUNTIME_PASSWORD"
@@ -158,19 +158,22 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
 }
 
 # shortcut: google 6.x cannot run a Cloud Run job, so gcloud runs it. google 7.x has run_execution_token on the job: use it when the module moves to 7.x.
+# google-beta 6.x has it too. Not used: every calling root would have to configure that provider, and it is not
+# checked that a failed execution runs again on the next apply, as a failed provisioner does.
 resource "terraform_data" "db_bootstrap" {
   # A new script or runtime password runs the job again. So does a recreated or changed instance, database or admin.
   triggers_replace = [
     google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args,
-    filesha256("${path.module}/bootstrap.sql"),
+    filesha256("${path.module}/bootstrap/bootstrap.sql"),
     google_secret_manager_secret_version.database_runtime_password.id,
   ]
 
   lifecycle {
     replace_triggered_by = [
-      google_sql_database_instance.registry,
-      google_sql_database.registry,
-      google_sql_user.registry,
+      # The ids, so that an in-place update, such as a new tier, does not count as a replacement.
+      google_sql_database_instance.registry.id,
+      google_sql_database.registry.id,
+      google_sql_user.registry.id,
     ]
   }
 

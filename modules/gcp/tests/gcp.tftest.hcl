@@ -63,6 +63,18 @@ run "database_url_uses_runtime_role" {
     }
   }
 
+  override_resource {
+    target = google_secret_manager_secret_version.database_url
+    values = {
+      version = "7"
+    }
+  }
+
+  assert {
+    condition     = one([for e in google_cloud_run_v2_service.registry.template[0].containers[0].env : e.value_source[0].secret_key_ref[0].version if e.name == "API_DATABASE_URL"]) == "7"
+    error_message = "The service must pin the database URL version, so that a new URL rolls a new revision."
+  }
+
   assert {
     condition     = google_secret_manager_secret_version.database_url.secret_data == "postgresql://fideslayer_runtime:runtime-pw@10.21.0.3:5432/fideslayer_registry?sslmode=require"
     error_message = "API_DATABASE_URL must use the runtime role, not the admin login."

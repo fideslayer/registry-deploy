@@ -19,8 +19,8 @@ super() { query postgres "" "$1"; }
 # bootstrap RUNTIME_PASSWORD. setsid: without a terminal, psql reads the new password from stdin, as in the job.
 bootstrap() {
   PGHOST="$dir" PGUSER=fideslayer_api PGPASSWORD=admin PGDATABASE=fideslayer_registry \
-    RUNTIME_ROLE=fideslayer_runtime RUNTIME_PASSWORD="$1" BOOTSTRAP_SQL="$(cat "$module/bootstrap.sql")" \
-    setsid -w sh -c "$(cat "$module/bootstrap.sh")"
+    RUNTIME_ROLE=fideslayer_runtime RUNTIME_PASSWORD="$1" BOOTSTRAP_SQL="$(cat "$module/bootstrap/bootstrap.sql")" \
+    setsid -w sh -c "$(cat "$module/bootstrap/bootstrap.sh")"
 }
 expect() { [ "$2" = "$3" ] || { echo "FAIL $1: got '$2', want '$3'" >&2; exit 1; }; }
 create_admin="CREATE ROLE fideslayer_api LOGIN PASSWORD 'admin' CREATEDB CREATEROLE IN ROLE cloudsqlsuperuser"
@@ -48,10 +48,11 @@ expect "admin still reads" "$(query fideslayer_api admin "SELECT count(*) FROM o
 super "DROP ROLE fideslayer_api" >/dev/null
 super "$create_admin" >/dev/null
 bootstrap second-password
-if bootstrap third-password 2>/dev/null; then
+if message="$(CLOUD_RUN_EXECUTION=run-42 bootstrap third-password 2>&1)"; then
   echo "FAIL recreated admin changed the password" >&2
   exit 1
 fi
+[[ $message == *"Run: run-42"* ]] || { echo "FAIL failure without the run code: $message" >&2; exit 1; }
 super "ALTER ROLE fideslayer_runtime PASSWORD 'third-password'" >/dev/null
 bootstrap third-password
 
@@ -59,7 +60,7 @@ bootstrap third-password
 super "DROP ROLE IF EXISTS other; CREATE ROLE other LOGIN PASSWORD 'other'" >/dev/null
 printf '%s\n%s\n' leaked-password leaked-password |
   PGPASSWORD=other setsid -w psql -X -h "$dir" -U other -d fideslayer_registry -v ON_ERROR_STOP=1 \
-    -v runtime_role=fideslayer_runtime -f "$module/bootstrap.sql" >/dev/null 2>&1 && { echo "FAIL other ran the bootstrap" >&2; exit 1; }
+    -v runtime_role=fideslayer_runtime -f "$module/bootstrap/bootstrap.sql" >/dev/null 2>&1 && { echo "FAIL other ran the bootstrap" >&2; exit 1; }
 grep -qE "ALTER USER \"?fideslayer_runtime\"? PASSWORD 'SCRAM-SHA-256" "$dir/log" || { echo "FAIL no hashed statement in the log" >&2; exit 1; }
 ! grep -qE '(first|second|third|leaked)-password' "$dir/log" || { echo "FAIL clear-text password in the log" >&2; exit 1; }
 echo "bootstrap: ok"
