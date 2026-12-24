@@ -1,6 +1,7 @@
 # Database bootstrap. Runs inside the VPC because the instance has no public IP.
-# The bootstrap job uses the admin login once. It hands the registry database to the runtime login,
-# which runs the registry migrations at start. The registry never receives the admin password.
+# The bootstrap job uses the admin login to run bootstrap.sql. It creates the runtime login and hands it
+# the registry database. The runtime login runs the registry migrations at start.
+# The registry never receives the admin password.
 
 resource "google_secret_manager_secret" "database_admin_password" {
   secret_id = "registry-db-admin-password"
@@ -17,6 +18,21 @@ resource "google_secret_manager_secret_version" "database_admin_password" {
   secret_data = random_password.database.result
 }
 
+resource "google_secret_manager_secret" "database_runtime_password" {
+  secret_id = "registry-db-runtime-password"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_secret_manager_secret_version" "database_runtime_password" {
+  secret      = google_secret_manager_secret.database_runtime_password.id
+  secret_data = random_password.runtime.result
+}
+
 resource "google_service_account" "db_bootstrap" {
   account_id   = "registry-db-bootstrap"
   display_name = "Registry database bootstrap job"
@@ -25,6 +41,12 @@ resource "google_service_account" "db_bootstrap" {
 # Only the bootstrap identity reads the admin password. The runtime identity does not.
 resource "google_secret_manager_secret_iam_member" "admin_password_accessor" {
   secret_id = google_secret_manager_secret.database_admin_password.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.db_bootstrap.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "runtime_password_accessor" {
+  secret_id = google_secret_manager_secret.database_runtime_password.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.db_bootstrap.email}"
 }
@@ -75,11 +97,24 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
 
       containers {
         image   = "${var.region}-docker.pkg.dev/${google_artifact_registry_repository.docker_hub_proxy.project}/${google_artifact_registry_repository.docker_hub_proxy.repository_id}/library/postgres:17-alpine"
-        command = ["psql"]
+        command = ["sh", "-c"]
         args = [
-          "-v", "ON_ERROR_STOP=1",
-          "-c", "ALTER DATABASE ${google_sql_database.registry.name} OWNER TO ${google_sql_user.runtime.name}",
+          "printf '%s\\n' \"$BOOTSTRAP_SQL\" | psql -v ON_ERROR_STOP=1 -v runtime_role=${local.runtime_role} --single-transaction",
         ]
+
+        env {
+          name  = "BOOTSTRAP_SQL"
+          value = file("${path.module}/bootstrap.sql")
+        }
+        env {
+          name = "RUNTIME_PASSWORD"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.database_runtime_password.secret_id
+              version = "latest"
+            }
+          }
+        }
 
         env {
           name  = "PGHOST"
@@ -91,7 +126,7 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
         }
         env {
           name  = "PGDATABASE"
-          value = "postgres"
+          value = google_sql_database.registry.name
         }
         env {
           name  = "PGSSLMODE"
@@ -114,13 +149,28 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
     google_project_service.apis,
     google_secret_manager_secret_iam_member.admin_password_accessor,
     google_secret_manager_secret_version.database_admin_password,
+    google_secret_manager_secret_iam_member.runtime_password_accessor,
+    google_secret_manager_secret_version.database_runtime_password,
     google_artifact_registry_repository_iam_member.db_bootstrap_reader,
   ]
 }
 
 # shortcut: the provider cannot start a Cloud Run job, so gcloud runs it. Replace with a native resource when the provider can start jobs.
 resource "terraform_data" "db_bootstrap" {
-  triggers_replace = google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args
+  # A new script or runtime password runs the job again. So does a recreated or changed instance, database or admin.
+  triggers_replace = [
+    google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args,
+    filesha256("${path.module}/bootstrap.sql"),
+    google_secret_manager_secret_version.database_runtime_password.id,
+  ]
+
+  lifecycle {
+    replace_triggered_by = [
+      google_sql_database_instance.registry,
+      google_sql_database.registry,
+      google_sql_user.registry,
+    ]
+  }
 
   provisioner "local-exec" {
     command = "gcloud run jobs execute ${google_cloud_run_v2_job.db_bootstrap.name} --project=${google_cloud_run_v2_job.db_bootstrap.project} --region=${var.region} --wait"

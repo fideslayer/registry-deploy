@@ -94,11 +94,9 @@ resource "google_sql_user" "registry" {
   password = random_password.database.result
 }
 
-# Runtime login the registry connects as. The bootstrap job makes it the owner of the registry database.
-resource "google_sql_user" "runtime" {
-  name     = "fideslayer_runtime"
-  instance = google_sql_database_instance.registry.name
-  password = random_password.runtime.result
+# Runtime login the registry connects as. Not a google_sql_user: the bootstrap job creates it (see bootstrap.sql).
+locals {
+  runtime_role = "fideslayer_runtime"
 }
 
 resource "google_service_account" "registry" {

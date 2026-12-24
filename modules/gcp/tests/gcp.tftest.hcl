@@ -69,8 +69,8 @@ run "database_url_uses_runtime_role" {
   }
 
   assert {
-    condition     = google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args[3] == "ALTER DATABASE fideslayer_registry OWNER TO fideslayer_runtime"
-    error_message = "Bootstrap must hand the registry database to the runtime role."
+    condition     = strcontains(google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args[0], "-v runtime_role=fideslayer_runtime ")
+    error_message = "Bootstrap must set up the runtime role of the database URL."
   }
 }
 

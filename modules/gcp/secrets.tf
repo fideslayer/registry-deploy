@@ -10,7 +10,10 @@ resource "google_secret_manager_secret" "database_url" {
 
 resource "google_secret_manager_secret_version" "database_url" {
   secret      = google_secret_manager_secret.database_url.id
-  secret_data = "postgresql://${google_sql_user.runtime.name}:${random_password.runtime.result}@${google_sql_database_instance.registry.private_ip_address}:5432/${google_sql_database.registry.name}?sslmode=require"
+  secret_data = "postgresql://${local.runtime_role}:${random_password.runtime.result}@${google_sql_database_instance.registry.private_ip_address}:5432/${google_sql_database.registry.name}?sslmode=require"
+
+  # The URL names the runtime role, so it changes only after the bootstrap job has created that role.
+  depends_on = [terraform_data.db_bootstrap]
 }
 
 resource "google_secret_manager_secret_iam_member" "database_url_accessor" {
