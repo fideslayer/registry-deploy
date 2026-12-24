@@ -14,6 +14,7 @@ Runs the FidesLayer registry in your GCP project. The registry runs on Cloud Run
 - The database has no public IP address.
 - Database connections use TLS. Plaintext connections are refused.
 - The registry connects as its own runtime role, which owns the registry database and cannot create roles or databases. The admin login runs the bootstrap job and is not given to the registry. The job also moves tables that an earlier deployment created as the admin to the runtime role.
+- If the admin login is recreated and the runtime password changes too, the job cannot set the new password. Set it with `gcloud sql users set-password` to the value of the `registry-db-runtime-password` secret, then apply again.
 - Automated backups and point-in-time recovery are on.
 - The database has deletion protection.
 - Secrets live in Secret Manager. The registry reads them at start.
@@ -52,4 +53,4 @@ Set `auth_service_api_key` with `TF_VAR_auth_service_api_key` or a secret store.
 
 `tests/gcp.tftest.hcl` plans the module against mock providers. It needs Terraform 1.7 or later or OpenTofu. Run `terraform test` or `tofu test` from `modules/gcp`.
 
-`tests/bootstrap_sql_test.sh` runs `bootstrap.sql` against a temporary local PostgreSQL 16 or later that copies the Cloud SQL roles. Run it as a user other than root. It does not test Cloud SQL, Cloud Run or Secret Manager.
+`tests/bootstrap_sql_test.sh` runs `bootstrap.sh` and `bootstrap.sql` against a temporary local PostgreSQL 16 or later that copies the Cloud SQL roles. Run it as a user other than root. It does not test Cloud SQL, Cloud Run or Secret Manager.

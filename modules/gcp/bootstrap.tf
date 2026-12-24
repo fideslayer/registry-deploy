@@ -1,5 +1,5 @@
 # Database bootstrap. Runs inside the VPC because the instance has no public IP.
-# The bootstrap job uses the admin login to run bootstrap.sql. It creates the runtime login and hands it
+# The bootstrap job uses the admin login to run bootstrap.sh and bootstrap.sql. They create the runtime login and hands it
 # the registry database. The runtime login runs the registry migrations at start.
 # The registry never receives the admin password.
 
@@ -98,10 +98,12 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
       containers {
         image   = "${var.region}-docker.pkg.dev/${google_artifact_registry_repository.docker_hub_proxy.project}/${google_artifact_registry_repository.docker_hub_proxy.repository_id}/library/postgres:17-alpine"
         command = ["sh", "-c"]
-        args = [
-          "printf '%s\\n' \"$BOOTSTRAP_SQL\" | psql -v ON_ERROR_STOP=1 -v runtime_role=${local.runtime_role} --single-transaction",
-        ]
+        args    = [file("${path.module}/bootstrap.sh")]
 
+        env {
+          name  = "RUNTIME_ROLE"
+          value = local.runtime_role
+        }
         env {
           name  = "BOOTSTRAP_SQL"
           value = file("${path.module}/bootstrap.sql")
@@ -155,7 +157,7 @@ resource "google_cloud_run_v2_job" "db_bootstrap" {
   ]
 }
 
-# shortcut: the provider cannot start a Cloud Run job, so gcloud runs it. Replace with a native resource when the provider can start jobs.
+# shortcut: google 6.x cannot run a Cloud Run job, so gcloud runs it. google 7.x has run_execution_token on the job: use it when the module moves to 7.x.
 resource "terraform_data" "db_bootstrap" {
   # A new script or runtime password runs the job again. So does a recreated or changed instance, database or admin.
   triggers_replace = [

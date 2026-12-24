@@ -69,7 +69,7 @@ run "database_url_uses_runtime_role" {
   }
 
   assert {
-    condition     = strcontains(google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].args[0], "-v runtime_role=fideslayer_runtime ")
+    condition     = one([for e in google_cloud_run_v2_job.db_bootstrap.template[0].template[0].containers[0].env : e.value if e.name == "RUNTIME_ROLE"]) == "fideslayer_runtime"
     error_message = "Bootstrap must set up the runtime role of the database URL."
   }
 }

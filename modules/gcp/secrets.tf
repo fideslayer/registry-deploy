@@ -14,6 +14,11 @@ resource "google_secret_manager_secret_version" "database_url" {
 
   # The URL names the runtime role, so it changes only after the bootstrap job has created that role.
   depends_on = [terraform_data.db_bootstrap]
+
+  # Keep the old version until the new one exists. A failed bootstrap then leaves the running URL in place.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "google_secret_manager_secret_iam_member" "database_url_accessor" {
