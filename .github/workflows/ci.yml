@@ -58,6 +58,11 @@ jobs:
             tofu test
           fi
 
+      # The mock-provider tests do not run the bootstrap SQL. The runner image ships PostgreSQL.
+      - name: Bootstrap SQL test
+        if: matrix.cloud == 'gcp'
+        run: PG_BIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" modules/gcp/tests/bootstrap_sql_test.sh
+
   roots:
     runs-on: ubuntu-latest
     strategy:
