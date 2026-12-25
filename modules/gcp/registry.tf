@@ -67,8 +67,9 @@ resource "google_cloud_run_v2_service" "registry" {
         name = "API_DATABASE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.database_url.secret_id
-            version = "latest"
+            secret = google_secret_manager_secret.database_url.secret_id
+            # Pinned, so that a new URL rolls a new revision.
+            version = google_secret_manager_secret_version.database_url.version
           }
         }
       }
@@ -136,7 +137,7 @@ resource "google_cloud_run_v2_service" "registry" {
     google_artifact_registry_repository_iam_member.runtime_reader,
     google_secret_manager_secret_version.database_url,
     google_secret_manager_secret_version.auth_service_api_key,
-    google_sql_user.registry,
+    terraform_data.db_bootstrap,
   ]
 }
 

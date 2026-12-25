@@ -13,6 +13,9 @@ Runs the FidesLayer registry in your GCP project. The registry runs on Cloud Run
 
 - The database has no public IP address.
 - Database connections use TLS. Plaintext connections are refused.
+- The registry connects as its own runtime role, which owns the registry database and cannot create roles or databases. The admin login runs the bootstrap job and is not given to the registry. The job also moves tables that an earlier deployment created as the admin to the runtime role.
+- If the admin login is recreated and the runtime password changes too, the job cannot set the new password. Set it with `gcloud sql users set-password` to the value of the `registry-db-runtime-password` secret, then apply again.
+- Do not use `-replace` or `taint` on the database, its users, the bootstrap job or the secrets. The database URL version is created before it is destroyed, and OpenTofu applies that order to everything it depends on. A resource with a fixed name then collides with its own replacement.
 - Automated backups and point-in-time recovery are on.
 - The database has deletion protection.
 - Secrets live in Secret Manager. The registry reads them at start.
@@ -22,6 +25,11 @@ Runs the FidesLayer registry in your GCP project. The registry runs on Cloud Run
 - Configure the `google` provider in the calling root, with a project and the region.
 - Enable billing on the project.
 - Verify the domain for the project in Google Search Console or Webmaster Central. Cloud Run refuses unverified domains.
+- Run the apply where `gcloud` is installed and logged in. The database bootstrap starts a Cloud Run job with `gcloud run jobs execute`. The identity needs `roles/run.developer`.
+
+## Upgrade from a deployment that ran the registry as the admin
+
+The plan replaces the database URL secret version. A pipeline that stops on deletes and replacements, such as `.github/workflows/deploy.yml` of this repository, needs an approval for that apply (there, the repository variable `ALLOW_DESTROY=true`). Read the whole plan first, and remove the approval afterwards. A later change of the bootstrap script or of the runtime password replaces resources too.
 
 ## Usage
 
@@ -48,4 +56,6 @@ Set `auth_service_api_key` with `TF_VAR_auth_service_api_key` or a secret store.
 
 ## Tests
 
-`tests/gcp.tftest.hcl` plans the module against mock providers. It needs Terraform 1.7 or later or OpenTofu. Run `terraform test` or `tofu test` from `modules/gcp`.
+`tests/gcp.tftest.hcl` plans the module against mock providers. It needs OpenTofu: run `tofu test` from `modules/gcp`. `terraform test` fails, because Terraform does not know overridden values during a plan.
+
+`tests/bootstrap_sql_test.sh` runs `bootstrap/bootstrap.sh` and `bootstrap/bootstrap.sql` against a temporary local PostgreSQL 16 or later that copies the Cloud SQL roles. Run it as a user other than root. It does not test Cloud SQL, Cloud Run or Secret Manager.
